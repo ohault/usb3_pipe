@@ -408,7 +408,7 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   A/C2 never reset it). t64 (sent): B0 = B without the aligner reset (local patch) vs B, 12+12 loads, frozen storm /
   dead load LTSSM histories.
   t64 results: B0 0/12 storms, 240/240 runs, 0/12 dead; B 2/12 storms, 2/12 dead, 199/240 (B storms t62-t64: 7/37
-  loads): the X2Link aligner reset is the storm lever; fork drops it (both paths, 7b... see git log). Frozen storm:
+  loads): the X2Link aligner reset is the storm lever; fork drops it (both paths, 9d7082f). Frozen storm:
   Device U0 12-13us -> Recovery (1-2us) -> U0 cycles, U0 exit `directed` (pending_hp) saturated + deskew_lost 22k,
   lane 1 realign 184k; the Host DOES loop too (Recovery.Active/Configuration/Idle, 1.1M history transitions; its
   Recovery-entry counter barely moves: earlier "Host doesn't follow" was a misreading); ends on a 12ms Recovery
