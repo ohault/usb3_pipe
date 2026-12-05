@@ -14,6 +14,10 @@ role:
   ./bench/acorn.py --lanes 2 --role host   --with-jtagbone --output-dir build/acorn_x2_host   --build --load
   ./bench/acorn.py --lanes 2 --role device --with-jtagbone --output-dir build/acorn_x2_device --build --load
 
+Load the Host board first: a Device started alone keeps polling (Polling.LFPS timeouts and Rx.Detect)
+and trains when the Host comes up; a Device found in Compliance only leaves it on a Warm Reset
+(retrain the Host board then).
+
 Examples (litex_server --jtag on ports 1234/1235, one per board):
   ./bench/usb3_lanes.py --port 1234 --csr-csv build/acorn_x2_host/csr.csv status
   ./bench/usb3_lanes.py --port 1235 --csr-csv build/acorn_x2_device/csr.csv retrain --wait 2

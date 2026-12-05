@@ -143,7 +143,9 @@ The Mini baseboard has two SFP cages on the same GTP quad, which makes it the Ge
 (`--lanes 2`, experimental). Lane 0, the configuration lane, is on SFP-0 and lane 1 on SFP-1, with
 lane 1 on the lane 0 PLL and transmit clock. Two Minis linked by two SFP DAC cables run one board
 in each role (`--role host` or `device`): PRBS stand-ins test the PHY, and with `--lanes-core` a
-scripted host in gateware tests the device core. As a link layer would on CRC errors, the PRBS
+scripted host in gateware tests the device core. Load the host board first: started alone, the
+device keeps polling and trains when the host comes up; a device found in Compliance waits for a
+Warm Reset (retrain the host board then). As a link layer would on CRC errors, the PRBS
 checker directs the LTSSM to Recovery when most words of a 1024-cycle window are errors (scrambler
 and descrambler out of step with the link in U0), counted in `usb3_prbs_rx_resyncs` (`resync` bit of
 `usb3_prbs_control`). With `--lanes 2` the Acorn transmit swing (`--tx-diffctrl`) is 15: at the USB3

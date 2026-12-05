@@ -499,6 +499,12 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   Scripted host work stopped there (user agreed); hardware results comment posted on #216 by the user (2026-12-05).
   rx_keep/COM-at-head upstreaming: not demonstrable with upstream's sim host model (no link init after a Hot Reset):
   needs the scripted host upstream first; question for Florent drafted for the user (scripted host PR, then rx_keep).
+  #216 merge rehearsal (merge-tree HEAD 8458c2a): conflicts in usb3_lanes.py, sim.py, test_phy.py, manual 03/09/B, all
+  content the fork already carries in its own form: at the merge keep the fork side (fork prbs accumulation per period
+  instead of the x2-change skip; sim/test already ported). #216 docs ported now (Host loaded first: usb3_lanes.py
+  docstring, 09; appendix B --host-warm-reset/--rx-reset-quiet). Scripted host upstream PR not prepared until Florent
+  answers (~800+ lines: USB3HostScript/port reset/host_model ops/Host role add_usb3_lanes_link/usb3_lanes script/sim
+  --host-script/tests/manual).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in

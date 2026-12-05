@@ -184,6 +184,8 @@ Numbers are in cycles of the 133 MHz simulation clock unless stated.
 | `--lane-slip` | none | Two lanes, 0 ppm: `CYCLE,LANE` (repeated), 2 symbols dropped by the host lane receiver at each `CYCLE` |
 | `--lane-com-error` | none | Two lanes, 0 ppm: `CYCLE,LANE[,KIND]`, the first 2 COM symbols of the next host lane receiver word with COM symbols after `CYCLE` as decode errors (K28.4, `sub`, default) or data symbols (D10.2, `data`) |
 | `--lane-rx-log` | none | Two lanes, 0 ppm: `START,END`, host and device lanes decoded words displayed |
+| `--host-warm-reset` | none | `CYCLE`: host directed Warm Reset at that cycle |
+| `--rx-reset-quiet` | 0 | Transceiver models decode no errors for this many cycles after a receive reset (as an Artix-7 GTP receiving a Warm Reset LFPS) |
 | `--gen2-capable` | off | Gen 2 advertised and negotiated in the SuperSpeedPlus polling |
 | `--gen2` | off | Training to U0 at Gen 2 on raw words (implies the previous option) |
 | `--gen2-data-width` | 40 | Gen 2 raw word width of the transceiver models (80 as the GTR12) |
