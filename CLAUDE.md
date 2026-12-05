@@ -454,6 +454,16 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   done test run kept as the idle run (`test_done_run_kept_after_disable`), `error_step.u0_entries` (U0 re-entries
   in a failed run: hypothesis = a Recovery after the Device LMP resets the since-U0 HP count). t70 (sent): H3 soak 30
   loads x 20 + post-disable check, H3S (`script` analyzer) step-24 capture hunt.
+  t70 results (H3 c549859 +0.259ns, H3S +0.060ns, Device C2L): post-disable growth 0/30 loads (fixed); soak 599/600;
+  start-up cycling back 4/36 (vs H2 0/80, p 0.008, ~10ms = idle_delay) and the Device cycling under the previous H3
+  between loads; the step-24 error (load 28, storm load, error_u0_reentries 0): Host HotReset.Exit -> U0 at once,
+  Device stuck in HotReset.Exit -> eSS.Inactive at 2ms, Host model wait timeout 2**16 = 524us fired first; capture
+  hunt 600/600 runs no failure. Reading: crossed retrain (one side Polling = Link Layer reset, the other Recovery ->
+  U0 on the partner's Polling TS) leaves the Header Sequence Numbers out of step: H3 kept idle run loops forever, an
+  interrupted idle run waits idle_delay. Fix 43a3ab0: idle run left before done or idle Recovery loop (4 U0
+  re-entries in 1ms) -> Hot Reset at the next U0 (`idle_now`), model wait timeout 4ms (`test_idle_run_left_before_done`,
+  `test_idle_run_recovery_loop`), 38 X2 sims, fast suite 7 known. t71 (sent): H3 vs H4 (43a3ab0) alternating, pre-load
+  Device cycling attributed to the previous Host.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
