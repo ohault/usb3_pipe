@@ -462,8 +462,12 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   U0 on the partner's Polling TS) leaves the Header Sequence Numbers out of step: H3 kept idle run loops forever, an
   interrupted idle run waits idle_delay. Fix 43a3ab0: idle run left before done or idle Recovery loop (4 U0
   re-entries in 1ms) -> Hot Reset at the next U0 (`idle_now`), model wait timeout 4ms (`test_idle_run_left_before_done`,
-  `test_idle_run_recovery_loop`), 38 X2 sims, fast suite 7 known. t71 (sent): H3 vs H4 (43a3ab0) alternating, pre-load
-  Device cycling attributed to the previous Host.
+  `test_idle_run_recovery_loop`), 38 X2 sims, fast suite 7 known. t71 (H4 = 43a3ab0 +0.366ns vs H3, 20+20 loads,
+  Device C2L): **fix confirmed**: start-up cycling H3 7/20 vs H4 0/20 (p 0.0083; pooled with t70 11/50 vs 0/20),
+  Device cycling under the previous Host 4/20 vs 0/20 (pooled 8/49 vs 0/20, p 0.094), runs 400/400 each (median
+  44.4ms, no restart/error), post-disable growth 0 both; H3 histories = the cycle from the first U0 (~4.7ms) to the
+  idle_delay Hot Reset at 14.7ms; H4 load 12: U0 at 4729us, 1-2 Recoveries, Hot Reset at 4733us (idle_now), the
+  other H4 loads one U0 and no Hot Reset. Not exercised: the 4ms wait timeout/run restart (no storm load).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in

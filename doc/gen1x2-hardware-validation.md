@@ -750,6 +750,16 @@ then nothing), cycling during the runs 3/20 vs **0/20** (pooled with t67: 12/40 
 100/100 vs 159/160 (one `link_init` timeout at step 24, not significant: p ~0.35); 20 more runs on 3 H2
 loads 60/60, x2-disable/x2-enable 0.10-0.17s.
 
+Two more cases (t70, Host c549859): a crossed retrain (one side through Polling, its Link Layer reset, the
+other through Recovery on the partner's Polling TS) leaves the Header Sequence Numbers out of step: a
+kept idle run looped with the Device (Device cycling under the previous Host bitstream between loads), an
+idle run interrupted before done waited `idle_delay` (start-up cycling to 14.7ms on 4/36 loads); and a
+`link_init` step 24 error with the Device stuck in HotReset.Exit (2ms timeout) while the Host model wait
+timeout (524us) fired in U0. Fix (43a3ab0): Hot Reset at the next U0 after an interrupted idle run or an
+idle Recovery loop (4 U0 re-entries within 1ms), model wait timeout 4ms. Hardware (t71, 20+20 loads
+alternating with c549859): start-up cycling 7/20 vs **0/20** (p 0.0083), Device cycling under the
+previous Host 4/20 vs **0/20**, runs 400/400 each.
+
 ### Looping loads: Host Lane 1 loses 2 COM Symbols at the end of the TS2 burst (2026-11-14)
 
 Host LiteScope capture (`--with-analyzer --analyzer-group realign`, built at `99ba623`, timing met:
