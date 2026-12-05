@@ -446,6 +446,7 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   3/20 vs 0/20 (pooled with t67 12/40 vs 0/20, p 0.005); runs 100/100 vs 159/160 (one H2 `link_init` timeout at step
   24, last words 00b400b4/fefefef7, p ~0.35: watch, capture with the `script` group if it recurs); 3 H2 loads 60/60
   more runs, x2-disable/enable 0.10-0.17s; dead loads 0/40 (DL Device 0/160 over t66-t68).
+  t69 (sent): Host H2 + Device C2L (734033e, had 2/12 dead, + lfps analyzer), dead-load hunt + 20 runs per load soak.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
