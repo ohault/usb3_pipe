@@ -383,7 +383,8 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   likely the single U0 RX reset ending bad (not retried). Final = C logic (U0 excluded, t60 validated): upstream
   branch **`gen1x2-warm-reset`** (worktree ../usb3_pipe_pr16, 8458c2a = prbs wrap + x2-change skip 76d99ba,
   Device-alone doc 0bf797b, fix + sim model rx_decode_errors/--rx-reset-quiet/--host-warm-reset +
-  test_phy_x2_x1_warm_reset_u0), Acorn Verilog identical to C (5152ff3), 26 X2 sims pass, for the user to open
+  test_phy_x2_x1_warm_reset_u0), Acorn Verilog identical to C (5152ff3), 26 X2 sims pass: upstream PR
+  [enjoy-digital/usb3_pipe#216](https://github.com/enjoy-digital/usb3_pipe/pull/216) (opened by the user)
   (supersedes gen1x2-hw-fixes, usb3-lanes-prbs-wrap, gen1x2-warm-reset-u0: not to be opened). Fork back to the C
   logic (test_core_x2_lanes_reinit without the immediate re-deskew check), 38 X2 sims pass.
 - Next: the Device Core build
