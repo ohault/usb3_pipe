@@ -51,6 +51,7 @@ class USB3SerDes(LiteXModule):
         self.rx_idle     = Signal()   # o
         self.rx_errors   = Signal()   # o: RX decode errors (Warm Reset LFPS detection).
         self.rx_errors_hold = Signal() # i: rx_errors held at 1 (RX re-initialization in progress).
+        self.rx_decode_errors = Signal() # o: RX decode errors only (no hold, no transceiver errors).
 
         self.tx_skp_enable = Signal(reset=1) # i
         self.rx_align      = Signal()        # i
@@ -191,12 +192,9 @@ class USB3SerDes(LiteXModule):
         # re-initializations, see USB3PHY.add_rx_errors_monitors).
         self.comb += self.rx_errors.eq(Mux(self.rate_10g, self.gen2_rx_errors,
             self.rx_error_monitor.errors) | self.rx_errors_hold)
-        # rx_decode_errors: rx_errors from the decode errors only (no hold, no transceiver specific
-        # errors), the Gen 1x2 RX errors re-initializations input: with its RX FIFO stalls (rx_stall)
-        # counted, a GTR12 lane without RX words (CDR not locked) is re-initialized every ~110us, the
-        # re-initialization restarting the stall (suspected on the t16x loads without U0: both Tang
-        # RX clocks ~0.2% slow, as with a short RX reset every ~100us).
-        self.rx_decode_errors = Signal() # o
+        # rx_decode_errors: the Gen 1x2 RX errors re-initializations input, without the transceiver
+        # errors (rx_errors_extra): a GTR12 lane without RX words (CDR not locked) would otherwise be
+        # re-initialized every ~110us, each re-initialization restarting the stall.
         self.comb += self.rx_decode_errors.eq(Mux(self.rate_10g, self.gen2_rx_errors,
             self.rx_error_monitor.decode_errors))
 
