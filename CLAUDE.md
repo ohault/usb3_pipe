@@ -407,6 +407,17 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   On the Acorn path the only functional refactor change is the USB3PHYX2Link RX aligner reset (~rx_ready & ~rx_keep;
   A/C2 never reset it). t64 (sent): B0 = B without the aligner reset (local patch) vs B, 12+12 loads, frozen storm /
   dead load LTSSM histories.
+  t64 results: B0 0/12 storms, 240/240 runs, 0/12 dead; B 2/12 storms, 2/12 dead, 199/240 (B storms t62-t64: 7/37
+  loads): the X2Link aligner reset is the storm lever; fork drops it (both paths, 7b... see git log). Frozen storm:
+  Device U0 12-13us -> Recovery (1-2us) -> U0 cycles, U0 exit `directed` (pending_hp) saturated + deskew_lost 22k,
+  lane 1 realign 184k; the Host DOES loop too (Recovery.Active/Configuration/Idle, 1.1M history transitions; its
+  Recovery-entry counter barely moves: earlier "Host doesn't follow" was a misreading); ends on a 12ms Recovery
+  timeout -> eSS.Inactive -> Host port reset. Dead loads (A/C2/B ~2/12, independent of the aligner): Host loops
+  Polling.LFPS->RxEQ->Active (12ms timeout, no TS1, RX idle both lanes), port reset every ~600ms; Device Polling.LFPS
+  -> 360ms timeout -> Compliance -> Warm Reset -> Polling.LFPS, it receives the Host TS1s but counts ~5M short
+  "polling" bursts (the Host LFPS chopped at the Device RX: Polling LFPS handshake never done): open (Device RX idle
+  detection on noisy loads; candidates: 40ns spike rejection, GTP OOB). qpll_refclk_lost reads 1 on every load (not a
+  marker).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in

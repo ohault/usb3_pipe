@@ -1539,8 +1539,12 @@ class USB3PHYX2Link(LiteXModule):
         # when the words stop in a packet (U0 exit), the first packet after the U0 re-entry would
         # be lost.
         self.rx_aligner = rx_aligner = ResetInserter()(LaneRXAligner())
-        # Not reset while the RX words are kept before U0 (rx_keep, fork).
-        self.comb += rx_aligner.reset.eq(~phy.rx_ready & ~phy.ltssm.rx_keep)
+        # Fork: not reset out of U0 (upstream resets it on ~rx_ready). With the Device Core on two Acorn
+        # Minis the reset turned the noisy loads into pending_hp Recovery storms (Device and Host
+        # looping Recovery <-> U0, ~32k Link Layer Recovery requests until a Host port reset: 7/37 loads
+        # t62-t64); without it 0/12 and 240/240 runs (t64). The RX words are gated before the aligner
+        # out of U0 anyway (rx_ready/rx_keep in the PHY).
+        self.comb += rx_aligner.reset.eq(0)
         self.rx_buffer  = rx_buffer  = stream.SyncFIFO(gen2_link_layout(), rx_buffer_depth, buffered=True)
         self.rx_pairs   = rx_pairs   = WordsToPairs()
         self.comb += [
@@ -1589,7 +1593,7 @@ class USB3PHYX2Link(LiteXModule):
         # Status seen by the lanes logic (pipe_cd).
         x2       = phy.lanes_x2
         tx_ready = phy.lanes_lt.tx_ready
-        rx_ready = phy.lanes_lt.rx_ready | phy.lanes_lt.rx_keep # RX words kept before U0 (fork).
+        rx_ready = Constant(1) # Fork: RX aligner not reset out of U0 (see the non pipe_cd path, t64).
 
         # Endianness (per word, sys) ---------------------------------------------------------------
         tx = stream.Endpoint(gen2_link_layout())
