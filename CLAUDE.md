@@ -346,6 +346,10 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   (`--lane-skp-error 303000,d2h,0`) is fixed by `rx_keep` (30aab10, `test_core_x2_skp_error_d2h` passes, checked
   2026-11-26).
   Results table: doc/gen1x2-hardware-validation.md (rows after "Upstream merge").
+  t58 (2026-12-05, sent to NUC session `ohault-nuc7i7dnhe-sequential-turing`, two Acorn Minis cabled STRAIGHT
+  SFP-0<->SFP-0/SFP-1<->SFP-1): first hardware check of upstream master 29877a2 Gen 1x2 (PRBS, 20 loads Host first
+  then Device, retrains, x2-disable/enable, Device loaded first, 120s idle + 60s PRBS soak) with the fork 08b3e59 as
+  the reference (10 loads); report ~/usb3_pipe/build/hw_runs/upstream_x2/t58/report_t58.md on the NUC.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
