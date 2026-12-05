@@ -689,9 +689,10 @@ class USB3HostScript(LiteXModule):
     Device does not enter Recovery for a lack of link activity, 1ms) and, after a run, the model
     reactive acknowledges (LGOOD_n/LCRD_x of the Device Header Packets) are still sent: no Device
     Recovery for unacknowledged Header Packets between the runs (PENDING_HP_TIMER). The idle run
-    (idle_init) is kept through the Recoveries out of the test runs: Advertisement on each U0
-    re-entry (else the Device would request a Recovery every PENDING_HP_TIMER until the next idle
-    link initialization).
+    (idle_init), started at the first U0 entry after a training (no Hot Reset needed: Header
+    Sequence Numbers reset by Polling), and a test run done are kept through the Recoveries:
+    Advertisement on each U0 re-entry (else the Device would request a Recovery every
+    PENDING_HP_TIMER until the next idle link initialization).
 
     Both scripts in the model ROM (SuperSpeedPlus, then SuperSpeed from step ss_start), the run
     starting on the one of the negotiated link (Gen 1x2: SuperSpeedPlus, Gen 1x1: SuperSpeed),
@@ -779,11 +780,24 @@ class USB3HostScript(LiteXModule):
         # Time without a test run (not U0 time: without the acknowledges of the idle initialization,
         # the Device leaves U0 every PENDING_HP_TIMER, the timer would never complete).
         self.comb += idle_timer.wait.eq(run_fsm.ongoing("IDLE") & ~enable & idle_init & ~idle_done)
+        # Link trained (Polling.Idle: Header Sequence Numbers reset on both sides, as after a Hot
+        # Reset) since the last run start: the idle link initialization starts at the U0 entry,
+        # without a Hot Reset nor the idle_delay wait (else no Advertisement for 10ms after each
+        # training and the Device requests a Recovery every PENDING_HP_TIMER until then: t67).
+        trained = Signal()
+        self.sync += If(link.polling_idle,
+            trained.eq(1)
+        ).Elif(run_fsm.ongoing("RUN"),
+            trained.eq(0)
+        )
         run_fsm.act("IDLE",
             If(link.u0 & ~lup_busy,
                 If(enable,
                     NextValue(test, 1),
                     NextState("HOT-RESET")
+                ).Elif(idle_init & trained,
+                    NextValue(test, 0),
+                    NextState("RUN")
                 ).Elif(idle_timer.done,
                     NextValue(test, 0),
                     NextState("HOT-RESET")
@@ -829,8 +843,10 @@ class USB3HostScript(LiteXModule):
         in_recovery = Signal()
         self.comb += in_recovery.eq(Reduce("OR", [link.ltssm_state == link.ltssm_states[s]
             for s in ["Recovery.Active", "Recovery.Configuration", "Recovery.Idle"]]))
+        # Same for a test run done (until disabled): its reactive acknowledges kept through the
+        # Recoveries between two runs (else no Advertisement until the next run's Hot Reset: t67).
         idle_keep = Signal()
-        self.comb += idle_keep.eq(~test & model.done & in_recovery)
+        self.comb += idle_keep.eq(model.done & in_recovery)
         run_fsm.act("RUN",
             run.eq(1),
             If(abort,

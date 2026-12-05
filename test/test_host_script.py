@@ -266,6 +266,36 @@ class TestUSB3HostScript(unittest.TestCase):
         run_simulation(dut, generator())
         self.assertTrue(resets and resets[0] < 120, resets)
 
+    def test_idle_init_after_training(self):
+        # U0 entered after a training (Polling.Idle: Header Sequence Numbers reset on both sides): the
+        # idle link initialization starts at once (Advertisements), without a Hot Reset nor the
+        # idle_delay wait (t67: else the Device requests a Recovery every PENDING_HP_TIMER for 10ms).
+        link = FakeLink()
+        dut  = USB3HostScript(link, sys_clk_freq=10e6, idle_delay=1e-3) # 10000 cycles.
+        idle_first = [s[1] for s in usb3_host_idle_script(ssp=True).steps if s[0] == OP_SEND][:4]
+        tx, resets = [], []
+        def generator():
+            yield dut._control.fields.idle_init.eq(1)
+            yield link.sink.ready.eq(1)
+            req_d = 0
+            for cycle in range(300):
+                yield link.polling_idle.eq(cycle in range(10, 14))
+                yield link.ltssm_state.eq(link.ltssm_states["Polling.Idle" if cycle < 20 else "U0"])
+                yield link.u0.eq(cycle >= 20)
+                req = (yield link.hot_reset_req)
+                if req and not req_d:
+                    resets.append(cycle)
+                req_d = req
+                yield
+                if (yield link.sink.valid):
+                    tx.append((cycle, (yield link.sink.data) & 0xffffffff))
+        run_simulation(dut, generator())
+        words = [w for c, w in tx]
+        starts = [i for i in range(len(words)) if words[i:i + len(idle_first)] == idle_first]
+        self.assertEqual(resets, [])
+        self.assertTrue(starts, "idle link initialization not started after the training")
+        self.assertLess(tx[starts[0]][0], 60)
+
     def run_idle_u0_exit(self, exit_state):
         # Idle link initialization done (the Device LMPs received), then a U0 exit through
         # exit_state and back to U0: returns (Hot Reset request cycles, words sent after the U0

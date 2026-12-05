@@ -728,6 +728,22 @@ Scripted host fixed (both reproduced first):
   receives nothing usable after the U0 entry (Host lane 0 comma realignments and `deskew_lost_u0`
   per run in the hundreds of thousands/hundreds), so the Device LMP is never acknowledged.
 
+Two more C cases (t66/t67, 2026-12-05, two Acorn Minis straight, fork 5318d4f Host vs the t62 Host
+08b3e59, same Device): Device and Host leaving U0 together every 12-13us (Device `directed`/`pending_hp`
+U0 exits, Host following on TS1) on 16/20 loads with the newer Host vs 3/20 (p 8.8e-5), runs 100/100 on
+both:
+- after a training: no idle link initialization until `idle_delay` (10ms, then a Hot Reset), the
+  Device entering U0 without a Host Advertisement. The newer Host reaches U0 in 3-6ms on half its loads
+  and completes its Recoveries, so it cycles until the 10ms timer (up to ~100ms); the older one reaches
+  U0 late (35-126ms) and serves the timer at once. Fix: the idle run starts at the first U0 entry after
+  a Polling.Idle (Header Sequence Numbers reset, no Hot Reset needed; `test_host_script.py`
+  `test_idle_init_after_training`, the `test_core_x2_host_script_idle*` simulations now with the run's
+  Hot Reset only).
+- between two test runs (9/20 loads, +800-4300 Device U0 entries over 5 runs): a test run done left
+  on a Recovery (result held, no Advertisement until the next run's Hot Reset). Fix: a test run done is
+  kept through the Recoveries like the idle run (reactive acknowledges, Advertisement on each U0
+  re-entry) until disabled.
+
 ### Looping loads: Host Lane 1 loses 2 COM Symbols at the end of the TS2 burst (2026-11-14)
 
 Host LiteScope capture (`--with-analyzer --analyzer-group realign`, built at `99ba623`, timing met:

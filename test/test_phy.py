@@ -588,14 +588,15 @@ class TestPHYX2Core(unittest.TestCase):
 
     def test_core_x2_host_script_idle(self):
         # Hardware scripted host (bench/usb3_soc.py USB3HostScript) idle before its run, as on the
-        # boards (two Acorn Minis lanes): idle link initialization (Hot Reset, link init, reactive
-        # acknowledges), no Device Recovery request while the host is idle (without it: one every
+        # boards (two Acorn Minis lanes): idle link initialization at the U0 entry after the training
+        # (no Hot Reset: Header Sequence Numbers reset by Polling; link init, reactive acknowledges),
+        # no Device Recovery request while the host is idle (without it: one every
         # PENDING_HP_TIMER), then the run (Hot Reset) done.
         out = self.run_sim("core_x2_host_script_idle", ["--dev-mode", "x2", "--lanes-crossed",
             "--lanes-tx-inverted", "--no-host-skp", "--host-script", "900000"])
         self.assertIn("HOST script enabled", out)
         self.assertNotIn("DEV  Link Layer Recovery request", out)
-        self.assertEqual(len(re.findall(r"HOST\s*entering HotReset.Active state", out)), 2)
+        self.assertEqual(len(re.findall(r"HOST\s*entering HotReset.Active state", out)), 1) # The run.
 
     def test_core_x2_host_script_idle_recovery(self):
         # Recovery out of the test runs (one SKP Symbol error on a lane while the scripted host is
@@ -608,7 +609,7 @@ class TestPHYX2Core(unittest.TestCase):
         self.assertIn("LANE SKP SYMBOL ERROR", out)
         self.assertIn("HOST_ADVERTISEMENT", out)
         self.assertNotIn("DEV  Link Layer Recovery request", out)
-        self.assertEqual(len(re.findall(r"HOST\s*entering HotReset.Active state", out)), 2)
+        self.assertEqual(len(re.findall(r"HOST\s*entering HotReset.Active state", out)), 1) # The run.
 
     def test_core_x2_lane_slip(self):
         # Host Lane 1 losing 2 COM Symbols (one 16-bit transceiver word) at the start of its last
