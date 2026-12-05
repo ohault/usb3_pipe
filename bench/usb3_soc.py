@@ -774,7 +774,18 @@ class USB3HostScript(LiteXModule):
         idle_init = self._control.fields.idle_init
         idle_done = Signal() # Idle link initialization done since the U0 entry.
         abort     = Signal() # Run kind no longer wanted (test run disabled, or idle run superseded).
-        self.comb += abort.eq(Mux(test, ~enable, enable | ~idle_init))
+        # Test run result held until disabled (one run per enable): the idle link initialization
+        # still runs meanwhile (Advertisements, Hot Reset on a Recovery loop: t73, a done test run
+        # held while enabled looped with a retrained Device).
+        held_done  = Signal()
+        held_error = Signal()
+        consumed   = Signal()
+        want_test  = Signal()
+        self.comb += [
+            consumed.eq(held_done | held_error),
+            want_test.eq(enable & ~consumed),
+            abort.eq(Mux(test, ~enable, want_test | ~idle_init)),
+        ]
         # Idle link initialization after 10ms without a test run in U0 (not between two runs of a
         # client toggling enable: an idle Hot Reset then superseded in Recovery left the two sides
         # out of step, runs restarted).
@@ -783,7 +794,7 @@ class USB3HostScript(LiteXModule):
         self.run_fsm = run_fsm = FSM(reset_state="IDLE")
         # Time without a test run (not U0 time: without the acknowledges of the idle initialization,
         # the Device leaves U0 every PENDING_HP_TIMER, the timer would never complete).
-        self.comb += idle_timer.wait.eq(run_fsm.ongoing("IDLE") & ~enable & idle_init & ~idle_done)
+        self.comb += idle_timer.wait.eq(run_fsm.ongoing("IDLE") & ~want_test & idle_init & ~idle_done)
         # Link trained (Polling.Idle: Header Sequence Numbers reset on both sides, as after a Hot
         # Reset) since the last run start: the idle link initialization starts at the U0 entry,
         # without a Hot Reset nor the idle_delay wait (else no Advertisement for 10ms after each
@@ -802,7 +813,7 @@ class USB3HostScript(LiteXModule):
         idle_loop = Signal()
         run_fsm.act("IDLE",
             If(link.u0 & ~lup_busy,
-                If(enable,
+                If(want_test,
                     NextValue(test, 1),
                     NextState("HOT-RESET")
                 ).Elif(idle_init & trained,
@@ -840,8 +851,16 @@ class USB3HostScript(LiteXModule):
             )
         )
         self.sync += If(~run, ssp.eq(link.x2))
-        held_done  = Signal() # Run result held out of U0 until disabled (one run per enable).
-        held_error = Signal()
+        self.sync += [
+            If(~enable,
+                held_done.eq(0),
+                held_error.eq(0),
+            ).Elif(run_fsm.ongoing("RUN") & test & model.done,
+                held_done.eq(1),
+            ).Elif(run_fsm.ongoing("RUN") & test & model.error,
+                held_error.eq(1),
+            )
+        ]
         self.sync += If(~link.u0 & ~run_fsm.ongoing("RUN"),
             idle_done.eq(0)
         ).Elif(run_fsm.ongoing("RUN") & ~test & model.done,
@@ -862,8 +881,8 @@ class USB3HostScript(LiteXModule):
         self.comb += idle_keep.eq(model.done & in_recovery)
         run_fsm.act("RUN",
             run.eq(1),
-            If(~test & idle_loop & ~abort,
-                NextState("IDLE") # Hot Reset at the next U0 (idle_now).
+            If((~test | model.done) & idle_loop & ~abort,
+                NextState("IDLE") # Hot Reset at the next U0 (idle_now), a test result held.
             ).Elif(abort & test & model.done & ~enable & idle_init,
                 # Test run done then disabled: kept as the idle run (its reactive acknowledges and
                 # Advertisements on the U0 re-entries, no idle_delay wait without them: t69 Device
@@ -872,13 +891,9 @@ class USB3HostScript(LiteXModule):
             ).Elif(abort,
                 NextState("IDLE")
             ).Elif(~link.u0 & ~idle_keep,
-                If(test & (model.done | model.error),
-                    NextValue(held_done,  model.done),
-                    NextValue(held_error, model.error),
-                    NextState("HELD")
-                ).Else(
-                    NextState("IDLE") # Run restarted with a new Hot Reset.
-                )
+                # Test run not done: restarted with a new Hot Reset; done/error: result held until
+                # disabled (consumed), idle link initialization meanwhile.
+                NextState("IDLE")
             )
         )
         # Recovery loop in an idle run: 4 U0 re-entries within 1ms.
@@ -888,7 +903,7 @@ class USB3HostScript(LiteXModule):
         loop_u0_d   = Signal()
         idle_run    = Signal()
         self.comb += [
-            idle_run.eq(run_fsm.ongoing("RUN") & ~test),
+            idle_run.eq(run_fsm.ongoing("RUN") & (~test | model.done)),
             idle_loop.eq(loop_count >= 4),
         ]
         self.sync += [
@@ -902,19 +917,16 @@ class USB3HostScript(LiteXModule):
             ),
             # idle_now: set on an idle run left before done or on a Recovery loop, cleared on the Hot
             # Reset, a test run or an idle run done in U0.
-            If(run_fsm.ongoing("HOT-RESET") | enable | (idle_run & model.done & link.u0 & ~idle_loop),
+            If(run_fsm.ongoing("HOT-RESET") | want_test | (idle_run & model.done & link.u0 & ~idle_loop),
                 idle_now.eq(0)
-            ).Elif(idle_run & ~abort & (idle_loop | (~link.u0 & ~idle_keep & ~model.done)),
+            ).Elif(run_fsm.ongoing("RUN") & ~abort & (
+                # Recovery loop in an idle run or a held test run.
+                (idle_run & idle_loop) |
+                # Idle run, or test run in error (result held), left before done.
+                (~link.u0 & ~idle_keep & ~model.done & (~test | model.error))),
                 idle_now.eq(1)
             ),
         ]
-        run_fsm.act("HELD",
-            If(~enable,
-                NextValue(held_done,  0),
-                NextValue(held_error, 0),
-                NextState("IDLE")
-            )
-        )
         resets_d = Signal()
         self.sync += [
             resets_d.eq(run_fsm.ongoing("HOT-RESET") & test),

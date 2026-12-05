@@ -479,6 +479,14 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   cycling 0/60, post-disable 0/60, run median 45.0ms max 76.4ms; H4 baseline with t71: 2200/2200; the 4ms
   timeout/restart still unexercised (t70 load 28 the only storm load t66-t72). t73 (sent): provoked bad links (Device/Host
   tx-diffctrl screen, then H3 vs H4 A/B at the noisy setting; Host lane tx-idle-force pulses during runs).
+  t73 results: no failure/restart provoked: Device swing 15..0 no effect, Host swing 0 storm-like on 2/5 tries only
+  (Device Recoveries 5-7k, runs still normal); A/B at Host swing 0 H3 90/90, H4 90/90 (no storm-like load); Host lane
+  idle pulses (1.9ms every 100ms) 120/120 runs (up to 2010 Host Recoveries, 1390 pending_hp); the restart path needs a
+  disturbance on the Hot Reset itself. Found: a done test run held while ENABLED (NUC driver left the script on) +
+  Device reload = Device loop 38k-52k (crossed retrain, not covered by the idle loop detection). Fix (next commit):
+  held result as a `consumed` flag (HELD state removed: idle runs/Hot Reset on a Recovery loop while a result is
+  held, no new test run until re-enabled), loop detection also in a held done test run
+  (`test_done_run_held_enabled_recovery_loop`).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
