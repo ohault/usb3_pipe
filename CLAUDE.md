@@ -446,7 +446,14 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   3/20 vs 0/20 (pooled with t67 12/40 vs 0/20, p 0.005); runs 100/100 vs 159/160 (one H2 `link_init` timeout at step
   24, last words 00b400b4/fefefef7, p ~0.35: watch, capture with the `script` group if it recurs); 3 H2 loads 60/60
   more runs, x2-disable/enable 0.10-0.17s; dead loads 0/40 (DL Device 0/160 over t66-t68).
-  t69 (sent): Host H2 + Device C2L (734033e, had 2/12 dead, + lfps analyzer), dead-load hunt + 20 runs per load soak.
+  t69 (Host H2, Device C2L 734033e + lfps analyzer met +0.334ns, then the t63 C2 bitstream): **dead loads 0/40 + 0/20**
+  (t63 C2 bitstream had 2/12: ~3% chance): 0 dead in 300+ loads over t66-t69, hunt closed on this bench; good-load
+  Polling LFPS as t66. H2 soak 1198/1200; the 2 failures + t68's one = `link_init` step 24 (`OP_WAITHP 1`, Device
+  Port Capability LMP) timeouts in U0 x2 (Link Commands only received, 0 with A/H in 400 runs, p 1.0); C2 load 47
+  pending_hp +718 around/after its runs (12us cycle ended by a Recovery timeout + retrain). Fix c549859: a disabled
+  done test run kept as the idle run (`test_done_run_kept_after_disable`), `error_step.u0_entries` (U0 re-entries
+  in a failed run: hypothesis = a Recovery after the Device LMP resets the since-U0 HP count). t70 (sent): H3 soak 30
+  loads x 20 + post-disable check, H3S (`script` analyzer) step-24 capture hunt.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
