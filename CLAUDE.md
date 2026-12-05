@@ -474,7 +474,11 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   39 X2 sims, fast suite 7 known. Upstream lines still replaced vs 8458c2a: sim.py 115 (fork lane fault injection
   restructured in `add_lanes_rx_debug`, a superset; model re-init; option docs: kept), debug.py 29, phy.py 20,
   host_model.py 20, serdes.py 18, prbs.py 17 (prbs/debug/host_model differences are fork additions). t72 (sent): H4
-  long soak (60 loads x 30 runs, storm loads to exercise the 4ms timeout/run restart).
+  long soak (60 loads x 30 runs, storm loads to exercise the 4ms timeout/run restart). t72 results: **1800/1800 runs, 0
+  errors, 0 restarts**, all 60 loads quiet (Device in-run U0 growth <= 79), start-up cycling 0/60, previous-Host
+  cycling 0/60, post-disable 0/60, run median 45.0ms max 76.4ms; H4 baseline with t71: 2200/2200; the 4ms
+  timeout/restart still unexercised (t70 load 28 the only storm load t66-t72). t73 (sent): provoked bad links (Device/Host
+  tx-diffctrl screen, then H3 vs H4 A/B at the noisy setting; Host lane tx-idle-force pulses during runs).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
