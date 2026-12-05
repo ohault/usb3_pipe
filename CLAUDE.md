@@ -392,8 +392,13 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   while rx_keep), fork add_levels_stable/lanes view/X2Link cd variants dropped (ebd08e6: 143 changed lines vs
   upstream, was 560); `lanes.py` = upstream + LaneDeskew debug outputs (0c62cf2: +27 lines, was 174). Full suite 7
   known, 38 X2 sims. Remaining variants: sim.py (116 upstream lines replaced), debug.py, serdes.py, host_model.py,
-  prbs.py. t62 (sent): fork A 08b3e59 vs B 0c62cf2 scripted host + Device Core, 10+10 loads x 20 runs, Gen 1x1,
-  x2-enable.
+  prbs.py. t62 (fork A 08b3e59 vs B 0c62cf2, scripted host + Device Core, 10+10 loads x 20 runs): builds met; A
+  164/200 (2 bad loads: 4/20, 0/20), B 200/200, 0 errors both; Gen 1x1 20/20 good loads, x2-enable 5/5 (0.1-0.15s,
+  via TS1/Link Layer, not Warm Reset); but **B Device pending_hp Recovery storms** (Device Link Layer Recovery
+  requests up to 65535 saturated, Device Recoveries 34k-102k, Host Recoveries at floor) on 3/13 loads with a B Device
+  vs 0/13 during runs with an A Device (crossed: A Host + B Device 1/3), runs still pass; B loads noisier
+  (deskew_lost_u0/realign_u0) but B Host + A Device as noisy. t63 (sent): Device C2 = 734033e (re-init not in U0,
+  WITHOUT the refactor) vs B, Host A, 12+12 loads, storm start timing + LTSSM history.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
