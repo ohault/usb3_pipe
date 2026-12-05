@@ -161,8 +161,10 @@ feature is absent, so that a link layer can adapt at elaboration time (`USB3PHY_
 | `link_words`    | Words per cycle: 1 (32-bit), 2 (64-bit pairs) or 4 (128-bit quads)         |
 | `with_u1u2`     | U1 and U2 supported: LGO_U1 and LGO_U2 may be accepted                     |
 | `ssp_capable`   | Gen 2 possible: the link layer applies the SuperSpeedPlus rules            |
+| `sink_lc`       | With `pipe_cd`, word pairs and a Gen 1 only PHY: a transmit path for LGOOD, LCRD and LBAD that does not wait behind the packets of `sink` |
 | `rx_throttle`   | With `pipe_cd`: received words buffered, receive credits held              |
 | `rx_t2_credits` | Type 2 credits the partner may hold: 4 (no limit) or a runtime signal      |
+| `ssp_lane_speed` | SuperSpeedPlus lane speed in the BOS: 10 Gbps (Gen 2), 5 (Gen 1x2)       |
 
 ## Clock domains {#phy-clocks}
 
@@ -239,6 +241,16 @@ framing runs in `pipe_cd` and feeds the same receive FIFO. With 80-bit raw words
 On the Tang Mega 138K Pro, the PIPE runs on the GTR12 transmit clock, so the transmit path needs
 no crossing at all. The ECPIX-5 target does the same on the DCU transmit clock, with `sys` at
 83.33 MHz.
+
+With `lanes=2` (Gen 1 only), `pipe_cd` moves the whole lanes logic into `pipe_cd`: the two PIPEs,
+the lanes swap, the striping, the deskew and the destriping, and the receive error monitors. Only
+the LTSSM and the SuperSpeedPlus polling stay in `sys`. The lanes logic sees the LTSSM through
+resynchronized signals, its controls crossing as one group as above. There is no link words
+crossing: `sink`, `source`, `sink_x1` and `source_x1` are in `pipe_cd`, where the caller places
+what uses them. `USB3PHYX2Link` on such a PHY keeps its packer, packets buffers and packet aligner
+in `pipe_cd` and gives the link layer its word pairs in `sys` through asynchronous FIFOs. The
+receive FIFO takes the words at the line rate without back-pressure; from a quarter full,
+`rx_throttle` makes the link layer hold its receive credits.
 
 ## Parameters {#phy-parameters}
 
@@ -359,7 +371,12 @@ also kept a wrong alignment: a lane shifted by one or two symbols, then ordered 
 COM symbols all arrive as K28.4, start their shortened COM runs on the shifted alignment (on the
 Tang Mega 138K Pro the deskew then never paired again until a retrain). A word ending with those
 K28.4 symbols, followed by a word starting with the other COM symbols, moves the alignment back.
-A lane that keeps decoding errors is re-initialized. On Gen 1x2, the receive words are
+A lane that keeps decoding errors is re-initialized. Only its 8b/10b decode errors count
+(`rx_decode_errors`): a GTR12 lane without RX words (`rx_stall`) would otherwise be
+re-initialized again and again. During a re-initialization and the holdoff after it, the lane
+reports RX errors (`rx_errors_hold`). A Warm Reset LFPS makes the lane decode errors continuously,
+and the RX reset would otherwise clear the evidence the LTSSM needs to detect the Warm Reset.
+On Gen 1x2, the receive words are
 also kept for the link layer in Polling.Idle and HotReset.Exit until U0 (as in Recovery.Idle):
 the partner can enter U0 first and send its advertisement at once. The same applies at Gen 1x1 on the
 configuration lane. The transmit words are dropped
