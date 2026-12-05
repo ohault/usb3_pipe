@@ -161,6 +161,60 @@ class TestUSB3HostScript(unittest.TestCase):
         self.assertEqual(done[590], 1)                 # Second run done.
         self.assertEqual(self.passes, 2)
 
+    def test_done_run_kept_after_disable(self):
+        # Test run done (script ending with the reactive acknowledges) then disabled: kept as the idle
+        # run, a Recovery after it gets the Advertisement on the U0 re-entry without a new Hot Reset
+        # (t69: else none until the idle link initialization, idle_delay later).
+        def short_script(ssp=True):
+            script = HostScript(ssp=ssp)
+            script.send(link_command(LUP()))
+            script.auto_ack()
+            script.end()
+            return script
+        link = FakeLink()
+        with mock.patch.object(usb3_soc, "usb3_host_script", short_script):
+            dut = USB3HostScript(link, sys_clk_freq=10e6, idle_delay=1e-3) # 10000 cycles.
+        resets, tx = [], []
+        def generator():
+            yield dut._control.fields.idle_init.eq(1)
+            yield link.sink.ready.eq(1)
+            yield link.u0.eq(1)
+            req_d, hot_reset = 0, None
+            for cycle in range(700):
+                if cycle == 50:
+                    yield dut._control.fields.enable.eq(1)
+                if cycle == 300:
+                    yield dut._control.fields.enable.eq(0)
+                if cycle == 400:
+                    yield link.u0.eq(0)
+                    yield link.ltssm_state.eq(link.ltssm_states["Recovery.Active"])
+                if cycle == 420:
+                    yield link.u0.eq(1)
+                    yield link.ltssm_state.eq(link.ltssm_states["U0"])
+                req = (yield link.hot_reset_req)
+                if req and not req_d:
+                    resets.append(cycle)
+                if req and hot_reset is None:
+                    hot_reset = cycle
+                    yield link.u0.eq(0)
+                if hot_reset is not None:
+                    yield link.hot_reset.eq(cycle == hot_reset + 5)
+                    if cycle == hot_reset + 20:
+                        yield link.u0.eq(1)
+                        hot_reset = None
+                req_d = req
+                yield
+                if cycle > 420 and (yield link.sink.valid):
+                    tx.append((yield link.sink.data) & 0xffffffff)
+            self.done = (yield dut._status.fields.done)
+        run_simulation(dut, generator())
+        self.assertEqual(len(resets), 1, resets) # The test run Hot Reset only.
+        # Advertisement Link Commands (LGOOD_n/LCRD_x, not LUP keep-alives) after the U0 re-entry.
+        lup = [w for w, c in link_command(LUP())]
+        lcs = [tx[i + 1] for i in range(len(tx) - 1) if tx[i] == 0xfefefef7]
+        self.assertTrue(any(w != lup[1] for w in lcs), [hex(w) for w in lcs])
+        self.assertEqual(self.done, 0)           # Status cleared once disabled.
+
     def test_script_of_the_negotiated_link(self):
         # Both scripts in the ROM: SuperSpeedPlus at Gen 1x2, SuperSpeed at Gen 1x1 (first sends of
         # the run, after the Hot Reset).

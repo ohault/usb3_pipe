@@ -692,7 +692,8 @@ class USB3HostScript(LiteXModule):
     (idle_init), started at the first U0 entry after a training (no Hot Reset needed: Header
     Sequence Numbers reset by Polling), and a test run done are kept through the Recoveries:
     Advertisement on each U0 re-entry (else the Device would request a Recovery every
-    PENDING_HP_TIMER until the next idle link initialization).
+    PENDING_HP_TIMER until the next idle link initialization); a test run done then disabled is
+    kept as the idle run.
 
     Both scripts in the model ROM (SuperSpeedPlus, then SuperSpeed from step ss_start), the run
     starting on the one of the negotiated link (Gen 1x2: SuperSpeedPlus, Gen 1x1: SuperSpeed),
@@ -849,7 +850,12 @@ class USB3HostScript(LiteXModule):
         self.comb += idle_keep.eq(model.done & in_recovery)
         run_fsm.act("RUN",
             run.eq(1),
-            If(abort,
+            If(abort & test & model.done & ~enable & idle_init,
+                # Test run done then disabled: kept as the idle run (its reactive acknowledges and
+                # Advertisements on the U0 re-entries, no idle_delay wait without them: t69 Device
+                # Recovery cycling after the runs); the next enable supersedes it (Hot Reset).
+                NextValue(test, 0)
+            ).Elif(abort,
                 NextState("IDLE")
             ).Elif(~link.u0 & ~idle_keep,
                 If(test & (model.done | model.error),
@@ -928,13 +934,25 @@ class USB3HostScript(LiteXModule):
             CSRField("ltssm", size=8,  offset=16, description="LTSSM state at the error (csr.csv usb3_ltssm_* encoding)."),
             CSRField("u0",    size=1,  offset=24, description="Link in U0 at the error."),
             CSRField("x2",    size=1,  offset=25, description="Gen 1x2 negotiated at the error."),
+            CSRField("u0_entries", size=6, offset=26, description="U0 re-entries during the failed run before the error (saturating, 0: none): a Recovery after the run start (the Device Header Packets are counted since the last U0 entry only)."),
         ])
-        error_d = Signal()
-        error   = Signal()
+        error_d    = Signal()
+        error      = Signal()
+        run_u0     = Signal(6) # U0 re-entries since the run start (RUN entered in U0).
+        run_u0_d   = Signal()
         self.comb += error.eq(test & run & model.error)
+        self.sync += [
+            run_u0_d.eq(link.u0),
+            If(~run,
+                run_u0.eq(0)
+            ).Elif(link.u0 & ~run_u0_d & (run_u0 != (2**len(run_u0) - 1)),
+                run_u0.eq(run_u0 + 1)
+            ),
+        ]
         self.sync += [
             error_d.eq(error),
             If(error & ~error_d,
+                self._error_step.fields.u0_entries.eq(run_u0),
                 self._error_step.fields.step.eq(model.step),
                 self._error_step.fields.ltssm.eq(link.ltssm_state),
                 self._error_step.fields.u0.eq(link.u0),
