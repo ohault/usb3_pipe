@@ -523,13 +523,14 @@ class USB3PHY(LiteXModule):
         decode errors on ~75% of the cycles until a RX reset during the partner's transmission.
 
         A lane decoding errors on more than half of the cycles of a window (window cycles, RX not
-        idle, LTSSM in a state with continuous symbols: Polling.RxEQ to U0, Recovery) is
-        re-initialized (rx_reset for reset_cycles), then not monitored for holdoff (CDR lock). In U0,
-        once per U0 entry: a Warm Reset LFPS received in U0 decodes as errors, a lane re-initialized
-        again and again (~1200/s) decoded no errors for a while after each Artix7 GTP RX reset and
-        the Warm Reset (tResetDelay of LFPS with errors) was never detected (two Acorn Minis, Gen
-        1x1: the Device stuck in U0, t58/t59); a lane gone bad in U0 still gets its first,
-        immediate re-initialization (sim.py --lanes-reinit).
+        idle, LTSSM in a training state with continuous symbols: Polling.RxEQ to Polling.Idle,
+        Recovery) is re-initialized (rx_reset for reset_cycles), then not monitored for holdoff (CDR
+        lock). Not in U0: a Warm Reset LFPS received in U0 decodes as errors and re-initialized the
+        lane ~1200 times per second, the Artix7 GTP decoding no errors for a while after each RX
+        reset, so that the Warm Reset was never detected (two Acorn Minis, Gen 1x1: the Device stuck
+        in U0, t58/t59; fixed t60 10/10); a single re-initialization per U0 entry left lanes
+        receiving badly (Device Recovery loops, t61). A lane gone bad in U0 leads to Recovery
+        (deskew lost, Link Layer errors), where the monitor runs.
         rx_errors_reinit_enable (default 1) disables it (debug), rx_errors_reinit: re-initialization
         pulses (per lane, debug counters). Returns the per lane rx_reset requests."""
         ltssm = self.ltssm
@@ -538,13 +539,10 @@ class USB3PHY(LiteXModule):
         self.rx_errors_reinit        = Signal(len(serdes))   # o: Re-initialization pulses (lanes logic).
         symbols_sys = Signal()
         self.comb += symbols_sys.eq(Reduce("OR", [ltssm.fsm.ongoing(state) for state in [
-            "Polling.RxEQ", "Polling.Active", "Polling.Configuration", "Polling.Idle", "U0",
+            "Polling.RxEQ", "Polling.Active", "Polling.Configuration", "Polling.Idle",
             "Recovery.Active", "Recovery.Configuration", "Recovery.Idle"]]))
         symbols = self.add_lanes_level(symbols_sys, "symbols")
         enable  = self.add_lanes_level(self.rx_errors_reinit_enable, "rx_errors_reinit_enable")
-        u0_sys  = Signal()
-        self.comb += u0_sys.eq(ltssm.fsm.ongoing("U0"))
-        u0      = self.add_lanes_level(u0_sys, "reinit_u0")
         holdoff_cycles = max(1, int(holdoff*self.lanes_clk_freq)//timer_scale)
         requests = []
         for lane, s in enumerate(serdes):
@@ -553,7 +551,6 @@ class USB3PHY(LiteXModule):
             hold    = Signal(max=holdoff_cycles + 1)
             reset   = Signal(max=reset_cycles + 1)
             request = Signal()
-            u0_done = Signal() # Re-initialized since the U0 entry (once per U0 entry).
             # Re-initialization/holdoff, idle conditions and errors input registered: the window
             # counters one cycle behind (timing: Tang Mega 138K Pro lanes clock, hold -> errors, t30).
             busy  = Signal()
@@ -580,7 +577,7 @@ class USB3PHY(LiteXModule):
                 ).Elif(count == window,
                     count.eq(0),
                     errors.eq(0),
-                    If((errors > window//2) & ~(u0 & u0_done),
+                    If(errors > window//2,
                         reset.eq(reset_cycles),
                         self.rx_errors_reinit[lane].eq(1),
                     )
@@ -589,11 +586,6 @@ class USB3PHY(LiteXModule):
                     errors.eq(errors + err),
                 )
             ]
-            L.sync += If(~u0,
-                u0_done.eq(0)
-            ).Elif(self.rx_errors_reinit[lane],
-                u0_done.eq(1)
-            )
             L.comb += request.eq(reset != 0)
             # rx_errors held during the re-initialization and its holdoff (not monitored): a lane
             # receiving a Warm Reset LFPS in U0 decodes errors continuously and is re-initialized

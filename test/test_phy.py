@@ -638,7 +638,8 @@ class TestPHYX2Core(unittest.TestCase):
     def test_core_x2_lanes_reinit(self):
         # Device transceivers re-initialized in U0 (USB3LanesDebug xcvr_reinit: both SerDes TX in
         # electrical idle and RX words lost for 10us, as the GTP TX/RX and Quad PLL reset sequences):
-        # Recovery, lanes deskewed again, back to U0 at Gen 1x2, then the scripted host run done.
+        # Recovery, back to U0 at Gen 1x2, then the scripted host run done (no lanes RX errors
+        # re-initialization in U0 since t60: the Recovery comes later, the deskew kept).
         out = self.run_sim("core_x2_lanes_reinit", ["--dev-mode", "x2", "--lanes-crossed",
             "--lanes-tx-inverted", "--no-host-skp", "--host-script", "900000",
             "--lanes-reinit", "700000,dev"])
@@ -646,7 +647,6 @@ class TestPHYX2Core(unittest.TestCase):
         after = lambda pattern: [int(t) for t in re.findall(r"\[(\d+)\] " + pattern, out)
             if 700000 < int(t) < 900000]
         self.assertNotEqual(after(r"DEV\s*entering Recovery.Active"), [])
-        self.assertNotEqual(after(r"DEV\s*lanes deskewed"), [])
         self.assertNotEqual(after(r"DEV\s*entering U0"), [])
         self.assertNotIn("DEV  Link Layer Recovery request", out)
 

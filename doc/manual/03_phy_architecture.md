@@ -371,10 +371,11 @@ also kept a wrong alignment: a lane shifted by one or two symbols, then ordered 
 COM symbols all arrive as K28.4, start their shortened COM runs on the shifted alignment (on the
 Tang Mega 138K Pro the deskew then never paired again until a retrain). A word ending with those
 K28.4 symbols, followed by a word starting with the other COM symbols, moves the alignment back.
-A lane that keeps decoding errors is re-initialized, in U0 once per U0 entry: a Warm Reset LFPS
-received in U0 decodes as errors, and on the Artix-7 GTP each re-initialization left the lane
-without errors for a while, so a lane re-initialized again and again never let the Warm Reset be
-detected. Only its 8b/10b decode errors count
+A lane that keeps decoding errors during the training (Polling and Recovery) is re-initialized,
+but not in U0: a Warm Reset LFPS received in U0 decodes as errors, and on the Artix-7 GTP each
+re-initialization left the lane without errors for a while, so the Warm Reset was never detected.
+A lane that goes bad in U0 leads to Recovery anyway (deskew lost, link layer errors). Only its
+8b/10b decode errors count
 (`rx_decode_errors`): a GTR12 lane without RX words (`rx_stall`) would otherwise be
 re-initialized again and again. During a re-initialization and the holdoff after it, the lane
 reports RX errors (`rx_errors_hold`). A Warm Reset LFPS makes the lane decode errors continuously,

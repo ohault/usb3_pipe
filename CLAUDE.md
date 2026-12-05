@@ -377,7 +377,15 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   `test_phy_x2_x1_warm_reset_u0` (reproduces the t58 failure: sim timeout with 29877a2, passes with the fix). Branch
   `gen1x2-warm-reset-u0` (worktree ../usb3_pipe_pr16, b91cd53 = prbs wrap 49f97d1 + Device-alone doc 86d494a + fix;
   supersedes `gen1x2-hw-fixes`/`usb3-lanes-prbs-wrap`, not to be opened): 26 X2 sims pass. Fork: same once-per-U0
-  change. t61 (sent): D = b91cd53 builds, same tests as t60.
+  change. t61 (D = b91cd53, once per U0 entry): Warm Reset fixed (10/10, re-init 1/0) but **D Device Recovery loops**
+  (deskew lost ~2ms after U0, eSS.Inactive, retrain) at loads/x2-enable/retrains, pinned to the D Device by crossed
+  bitstreams (C Host+D Device 2/2 loops, D Host+C Device 0/2; D 6/7 loads vs C/A 0/7), x2-disable slow/failed 4/7;
+  likely the single U0 RX reset ending bad (not retried). Final = C logic (U0 excluded, t60 validated): upstream
+  branch **`gen1x2-warm-reset`** (worktree ../usb3_pipe_pr16, 8458c2a = prbs wrap + x2-change skip 76d99ba,
+  Device-alone doc 0bf797b, fix + sim model rx_decode_errors/--rx-reset-quiet/--host-warm-reset +
+  test_phy_x2_x1_warm_reset_u0), Acorn Verilog identical to C (5152ff3), 26 X2 sims pass, for the user to open
+  (supersedes gen1x2-hw-fixes, usb3-lanes-prbs-wrap, gen1x2-warm-reset-u0: not to be opened). Fork back to the C
+  logic (test_core_x2_lanes_reinit without the immediate re-deskew check), 38 X2 sims pass.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
