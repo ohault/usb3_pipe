@@ -361,6 +361,13 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   t59 (sent): fork B bitstreams, PRBS resync off, Warm Reset at Gen 1x1 in U0 with the Device lanes RX errors re-init
   on vs off (`rx-reinit-disable`): H1 re-init in U0 resets the GTP RX/RXErrorMonitor (gap restarts tResetDelay), H2 the
   40ns RX idle spike rejection splits the LFPS.
+  t59 results: H1 confirmed 3/3 loads: re-init ON, Device stuck U0 x1 (lane 0 re-initialized ~1200/s, lfps_reset 0;
+  lane 1 idle never); OFF, Warm Reset detected, both back to U0 x2 in ~0.7s. H2 (burst splitting) present in both
+  arms, not deciding. After each GTP RX reset the lane decodes no errors for several hundred us: rx_errors_hold
+  cannot cover it. Fix: lanes RX errors re-init not in U0 (training states only), branch `gen1x2-hw-fixes`
+  (worktree ../usb3_pipe_pr16, 5152ff3 on 643ecaa prbs wrap fix, from upstream 29877a2): TestPHYX2 sims pass, for
+  the user to open after t60. Fork: same change to apply after t60. t60 (sent): C = gen1x2-hw-fixes builds, 10 loads
+  + x2-disable/x2-enable on each, retrains, 120s PRBS readout, Device loaded alone.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
