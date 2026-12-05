@@ -760,6 +760,13 @@ idle Recovery loop (4 U0 re-entries within 1ms), model wait timeout 4ms. Hardwar
 alternating with c549859): start-up cycling 7/20 vs **0/20** (p 0.0083), Device cycling under the
 previous Host 4/20 vs **0/20**, runs 400/400 each.
 
+A test run done and left enabled (result held) then a Device reload: the same crossed retrain, the
+held run not covered by the loop detection (t73: Device 38k-52k cycles). Fix (74469a0): the held result
+as a flag (no new test run until re-enabled, the idle link initialization active meanwhile), loop
+detection also in a held done run. Hardware (t74, 10+10 loads): H4 10/10 endless cycling after the
+Device reload (668k-807k Device U0 entries in 10s) vs **0/10** (p 1.1e-5); runs 100/100 each. Soak with
+the 43a3ab0 Host (t72): 1800/1800 runs on 60 loads, all quiet.
+
 ### Looping loads: Host Lane 1 loses 2 COM Symbols at the end of the TS2 burst (2026-11-14)
 
 Host LiteScope capture (`--with-analyzer --analyzer-group realign`, built at `99ba623`, timing met:

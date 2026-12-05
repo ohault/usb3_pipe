@@ -488,7 +488,14 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   held, no new test run until re-enabled), loop detection also in a held done test run
   (`test_done_run_held_enabled_recovery_loop`).
   t74 (sent): H4 vs H5 (74469a0) with the script left enabled + Device-only reload; restart path via Host tx-idle-force
-  pulses aligned with the run start (H3 vs H5).
+  pulses aligned with the run start (H3 vs H5). t74 results (H5 +0.060ns): **fix confirmed**: Device reload under a Host
+  left enabled after its runs: H4 10/10 loads endless cycling (Device U0 668k-807k in 10s, pending_hp 65535, lock-step
+  12-13us, Host on ts1) vs H5 0/10 (1 U0 entry, p 1.1e-5); runs 100/100 each. Run-start Host idle pulses (both lanes,
+  0.5/1/3ms): H3 120/120, H5 120/120, no restart; the pulse lands ~0.7-0.8ms after the run's U0 (the run already
+  done): H3 then cycles on pending_hp until the next run (46k-73k Device Recoveries per 20 runs), H5 Recovery ->
+  timeout -> retrain or idle-loop Hot Reset (59-76). Still unexercised: a fault inside link_init (Device stuck in
+  HotReset.Exit) for the 4ms timeout/run restart: needs a gateware-timed fault (TX idle for N us at the scripted host's
+  Hot Reset exit).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
