@@ -483,10 +483,12 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   (Device Recoveries 5-7k, runs still normal); A/B at Host swing 0 H3 90/90, H4 90/90 (no storm-like load); Host lane
   idle pulses (1.9ms every 100ms) 120/120 runs (up to 2010 Host Recoveries, 1390 pending_hp); the restart path needs a
   disturbance on the Hot Reset itself. Found: a done test run held while ENABLED (NUC driver left the script on) +
-  Device reload = Device loop 38k-52k (crossed retrain, not covered by the idle loop detection). Fix (next commit):
+  Device reload = Device loop 38k-52k (crossed retrain, not covered by the idle loop detection). Fix 74469a0:
   held result as a `consumed` flag (HELD state removed: idle runs/Hot Reset on a Recovery loop while a result is
   held, no new test run until re-enabled), loop detection also in a held done test run
   (`test_done_run_held_enabled_recovery_loop`).
+  t74 (sent): H4 vs H5 (74469a0) with the script left enabled + Device-only reload; restart path via Host tx-idle-force
+  pulses aligned with the run start (H3 vs H5).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
