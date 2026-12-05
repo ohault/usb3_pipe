@@ -735,8 +735,11 @@ class USB3HostScript(LiteXModule):
         ss_idle_start  = ssp_idle_start + len(ssp_idle_steps) + 1
         end = [(OP_END, 0, 0, 0, 0, 0)]
         self._ss_start = CSRStatus(32, reset=ss_start, description="First step of the SuperSpeed script (steps of the SuperSpeedPlus script before).")
+        # Wait timeout above the LTSSM 2ms timeouts (HotReset.Exit, Polling.Idle): a Device not
+        # reaching U0 (HotReset.Exit timeout -> eSS.Inactive) leaves U0 on the Host side first, the
+        # run is restarted instead of failing in link_init (t70: 524us timeout, step 24 errors).
         self.model = model = USB3HostModel(ssp_steps + end + ss_steps + end + ssp_idle_steps + end +
-            ss_idle_steps)
+            ss_idle_steps, wait_timeout=max(2**16, int(4e-3*sys_clk_freq)))
         ssp  = Signal(reset=1) # Script of the run: the negotiated link out of the runs, kept during a
                                # run (the model step loaded from model.start while it is disabled).
         test = Signal()        # Run kind: test run (enable), else idle link initialization.
@@ -791,6 +794,12 @@ class USB3HostScript(LiteXModule):
         ).Elif(run_fsm.ongoing("RUN"),
             trained.eq(0)
         )
+        # Idle link initialization wanted at once (Hot Reset at the next U0, no idle_delay wait): an
+        # idle run left before done (Recovery during link_init) or a Recovery loop in an idle run
+        # (the two Link Layers out of step: one side retrained through Polling, Header Sequence
+        # Numbers reset, the other through Recovery; t70: Device PENDING_HP_TIMER cycling).
+        idle_now  = Signal()
+        idle_loop = Signal()
         run_fsm.act("IDLE",
             If(link.u0 & ~lup_busy,
                 If(enable,
@@ -799,6 +808,9 @@ class USB3HostScript(LiteXModule):
                 ).Elif(idle_init & trained,
                     NextValue(test, 0),
                     NextState("RUN")
+                ).Elif(idle_init & idle_now,
+                    NextValue(test, 0),
+                    NextState("HOT-RESET")
                 ).Elif(idle_timer.done,
                     NextValue(test, 0),
                     NextState("HOT-RESET")
@@ -850,7 +862,9 @@ class USB3HostScript(LiteXModule):
         self.comb += idle_keep.eq(model.done & in_recovery)
         run_fsm.act("RUN",
             run.eq(1),
-            If(abort & test & model.done & ~enable & idle_init,
+            If(~test & idle_loop & ~abort,
+                NextState("IDLE") # Hot Reset at the next U0 (idle_now).
+            ).Elif(abort & test & model.done & ~enable & idle_init,
                 # Test run done then disabled: kept as the idle run (its reactive acknowledges and
                 # Advertisements on the U0 re-entries, no idle_delay wait without them: t69 Device
                 # Recovery cycling after the runs); the next enable supersedes it (Hot Reset).
@@ -867,6 +881,33 @@ class USB3HostScript(LiteXModule):
                 )
             )
         )
+        # Recovery loop in an idle run: 4 U0 re-entries within 1ms.
+        loop_window = max(2, int(1e-3*sys_clk_freq))
+        loop_timer  = Signal(max=loop_window + 1)
+        loop_count  = Signal(3)
+        loop_u0_d   = Signal()
+        idle_run    = Signal()
+        self.comb += [
+            idle_run.eq(run_fsm.ongoing("RUN") & ~test),
+            idle_loop.eq(loop_count >= 4),
+        ]
+        self.sync += [
+            loop_u0_d.eq(link.u0),
+            If(~idle_run | (loop_timer == loop_window),
+                loop_timer.eq(0),
+                loop_count.eq(0),
+            ).Else(
+                loop_timer.eq(loop_timer + 1),
+                If(link.u0 & ~loop_u0_d & ~idle_loop, loop_count.eq(loop_count + 1)),
+            ),
+            # idle_now: set on an idle run left before done or on a Recovery loop, cleared on the Hot
+            # Reset, a test run or an idle run done in U0.
+            If(run_fsm.ongoing("HOT-RESET") | enable | (idle_run & model.done & link.u0 & ~idle_loop),
+                idle_now.eq(0)
+            ).Elif(idle_run & ~abort & (idle_loop | (~link.u0 & ~idle_keep & ~model.done)),
+                idle_now.eq(1)
+            ),
+        ]
         run_fsm.act("HELD",
             If(~enable,
                 NextValue(held_done,  0),

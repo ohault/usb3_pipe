@@ -215,6 +215,69 @@ class TestUSB3HostScript(unittest.TestCase):
         self.assertTrue(any(w != lup[1] for w in lcs), [hex(w) for w in lcs])
         self.assertEqual(self.done, 0)           # Status cleared once disabled.
 
+    def run_idle_recovery_case(self, done_first, exits):
+        # Idle run after a training (done when done_first: Device LMPs received), then U0 exits
+        # through Recovery at the given cycles (back to U0 10 cycles later): returns the Hot Reset
+        # request cycles.
+        link = FakeLink()
+        dut  = USB3HostScript(link, sys_clk_freq=10e6, idle_delay=1e-3) # 10000 cycles.
+        resets = []
+        def generator():
+            yield dut._control.fields.idle_init.eq(1)
+            yield link.sink.ready.eq(1)
+            S = link.ltssm_states
+            req_d, hot_reset, u0 = 0, None, False
+            for cycle in range(3000):
+                if cycle == 10:
+                    yield link.polling_idle.eq(1)
+                    yield link.ltssm_state.eq(S["Polling.Idle"])
+                if cycle == 14:
+                    yield link.polling_idle.eq(0)
+                if cycle == 20:
+                    u0 = True
+                for e in exits:
+                    if cycle == e:
+                        u0 = False
+                        yield link.ltssm_state.eq(S["Recovery.Active"])
+                    if cycle == e + 10:
+                        u0 = True
+                req = (yield link.hot_reset_req)
+                if req and not req_d:
+                    resets.append(cycle)
+                if req and hot_reset is None:
+                    hot_reset, u0 = cycle, False
+                    yield link.ltssm_state.eq(S["HotReset.Active"])
+                if hot_reset is not None:
+                    yield link.hot_reset.eq(cycle == hot_reset + 5)
+                    if cycle == hot_reset + 20:
+                        u0, hot_reset = True, None
+                yield link.u0.eq(u0)
+                if u0:
+                    yield link.ltssm_state.eq(S["U0"])
+                # Device LMPs (HPSTART words) after the first U0 entry: the idle run done.
+                lmp = done_first and cycle in [40, 110]
+                yield link.source.valid.eq(lmp)
+                yield link.source.data.eq(0xfbfbfbf7 if lmp else 0)
+                yield link.source.ctrl.eq(0xf if lmp else 0)
+                yield link.source.words.eq(1)
+                req_d = req
+                yield
+        run_simulation(dut, generator())
+        return resets
+
+    def test_idle_run_left_before_done(self):
+        # Recovery during the idle link_init (no Device LMP): Hot Reset at the U0 re-entry, not
+        # idle_delay later (t70: Device PENDING_HP_TIMER cycling for 10ms).
+        resets = self.run_idle_recovery_case(done_first=False, exits=[300])
+        self.assertTrue(resets and resets[0] < 400, resets)
+
+    def test_idle_run_recovery_loop(self):
+        # Idle run done, then a Recovery loop (the two Link Layers out of step): Hot Reset after 4 U0
+        # re-entries within 1ms; a single Recovery keeps the idle run (no Hot Reset).
+        resets = self.run_idle_recovery_case(done_first=True, exits=[600, 700, 800, 900, 1000])
+        self.assertTrue(resets and 900 <= resets[0] < 1100, resets)
+        self.assertEqual(self.run_idle_recovery_case(done_first=True, exits=[600]), [])
+
     def test_script_of_the_negotiated_link(self):
         # Both scripts in the ROM: SuperSpeedPlus at Gen 1x2, SuperSpeed at Gen 1x1 (first sends of
         # the run, after the Hot Reset).
