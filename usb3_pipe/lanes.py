@@ -102,31 +102,29 @@ class LaneDeskew(LiteXModule):
     changed after the pairing, a mismatch at each Ordered Set) restart the search (armed on the next
     gap), as clear (ex: a lane in electrical idle). A single mismatch is tolerated: the last markers of
     an Ordered Sets stream one word apart on the lanes (ex: a decode error substituted at the end of
-    the TS2 Ordered Sets on one lane, Logical Idle after them: two Acorn Minis), the lanes still
-    paired; but not a marker against a plain data word (no K Symbol: Logical Idle or a TS body word,
-    not a corrupted marker): the lanes paired Ordered Sets apart, seen only at the end of the
-    Ordered Sets stream (identical TS Ordered Sets: Tang Mega 138K Pro Lane 1 paired one TS early,
-    every packet marker then split in U0, t25), the pairing is cleared (re-armed on the gap, deskew
-    lost: Recovery).
+    the TS2 Ordered Sets on one lane, Logical Idle after them), the lanes still paired. A marker
+    against a plain data word (no K Symbol: Logical Idle or a TS body word, not a corrupted marker)
+    clears the pairing at once: the lanes were paired Ordered Sets apart (identical TS Ordered Sets
+    hide it until the end of the stream).
 
     The sinks are never held (continuous lanes streams, a held lane would overflow the SerDes RX
-    buffers): words received with a full FIFO are dropped. A word dropped while armed (a lane held
-    on its first marker more than depth words: the other lane's first marker is not the same one,
-    ex: that lane not word aligned yet, its garbage counted as a gap) or while aligned (the lanes
-    skewed beyond depth) clears the pairing, the search re-armed on the next gap: else a stale
-    marker would be paired, the lanes Ordered Sets apart (periodic markers: never seen as a
-    mismatch; Tang Mega 138K Pro Lane 1 late, every destriped word corrupted in U0).
+    buffers): words received with a full FIFO are dropped. A word dropped while armed (a lane held on
+    its first marker more than depth words: the other lane's first marker is not the same one) or
+    while aligned (the lanes skewed beyond depth) clears the pairing and flushes the FIFOs: a stale
+    marker would otherwise be paired, the lanes Ordered Sets apart.
 
-    error_symbol: K Symbol substituted for the RX decode errors (K28.4): a word with one is not counted
-    in a gap and disarms an armed search (a lane word aligned after the arming: its garbage, then its
-    first marker paired with a later Ordered Set of the other lane; Acorn, t16w); a marker word with
-    some of its Symbols as error_symbol is a marker, not an error (corrupted first COM Symbols: as
-    errors, the search was disarmed at each Ordered Set and the lanes never paired, Tang t16u; on one
-    lane only, without the disarm, paired with the other lane's next marker, Acorn t16v) (the first COM Symbols of a TS Ordered Set after an idle period
-    often arrive as K28.4 on hardware: disarming on them, the lanes were never paired again, t16u)
-    (a lane not word aligned yet receives garbage without marker: as a gap, its first marker
-    then paired with a later Ordered Set of the other lane, the lanes Ordered Sets apart without any
-    FIFO overflow, t16s).
+    error_symbol: K Symbol substituted for the RX 8b/10b errors (K28.4, 6.3.1.4). A word with one is not
+    counted in a gap and disarms an armed search (a lane not word aligned yet receives garbage: as a
+    gap, its first marker would be paired with a later Ordered Set of the other lane), with these
+    exceptions seen on hardware:
+    - A marker word with some of its Symbols as error_symbol is a marker: the first COM Symbols of a
+      TS Ordered Set after an idle period often arrive with errors, on one or both lanes.
+    - An error word ending with error_symbol followed by a marker word: the Symbol before the first
+      COM, or the first COM Symbols on a lane shifted by the word alignment.
+    - Up to max_isolated error words once a lane reached its gap: isolated errors in a Logical Idle as
+      the receiver leaves electrical idle, before the first TS Ordered Set of a Recovery (no gap again
+      before its markers: the lanes would stay unpaired until a retrain).
+    Garbage from a lane not word aligned yet has error words in quick succession: still disarms.
     """
     def __init__(self, marker_data, marker_ctrl, depth=8, gap=16, error_symbol=None, max_isolated=3):
         self.sinks   = sinks   = [stream.Endpoint(lane_layout()) for _ in range(2)]
@@ -134,20 +132,16 @@ class LaneDeskew(LiteXModule):
         self.aligned = aligned = Signal() # o
         self.armed   = armed   = Signal() # o: Search armed (gap seen, pairing on the next markers).
         self.clear   = Signal()           # i: Pairing cleared (search re-armed on the next gap).
-        self.lost    = Signal(4)          # o: Pairing lost (debug, registered, one cycle): clear,
-                                          #    overflow, second mismatch, marker vs plain data word.
+        self.lost    = Signal(4)          # o: Pairing lost (debug, fork, registered, one cycle):
+                                          #    clear, overflow, second mismatch, marker vs plain data word.
 
         # # #
 
-        # FIFOs flushed on an overflow clear (else full: drained one word per cycle while searching
-        # as they are filled, stale words before the next markers).
-        flush = Signal()
-        # Marker word: the marker, or with error_symbol the marker with some of its Symbols received
-        # as error_symbol (at least one marker Symbol left: the first COM Symbols of a TS Ordered Set
-        # after an idle period often arrive as K28.4 on hardware, on one lane only the lanes would be
-        # paired an Ordered Set apart, t16v).
         nsym = len(sinks[0].ctrl)
         assert 0 <= max_isolated <= 3
+
+        # Marker word: the marker, or with error_symbol the marker with some of its Symbols received
+        # as error_symbol (at least one marker Symbol left).
         def marker_match(data, ctrl):
             if error_symbol is None:
                 return (data == marker_data) & (ctrl == marker_ctrl)
@@ -158,35 +152,37 @@ class LaneDeskew(LiteXModule):
             is_e = [data[8*i:8*(i+1)] == error_symbol for i in range(nsym)]
             return ((ctrl == marker_ctrl) &
                 Reduce("AND", [m | e for m, e in zip(is_m, is_e)]) & Reduce("OR", is_m))
-        # Marker flag computed on the sink side and stored with the word (timing: the heads are a
-        # single FIFO output bit, not a word compare).
-        self.fifos = fifos = [ResetInserter()(stream.SyncFIFO(lane_layout() + [("marker", 1), ("plain", 1)], depth,
-            buffered=True))
-            for _ in range(2)]
+
+        # FIFOs, with the marker/plain flags stored with the words (the heads are a single FIFO output
+        # bit, not a word compare: timing), flushed on an overflow clear.
+        flush = Signal()
+        self.fifos = fifos = [ResetInserter()(stream.SyncFIFO(lane_layout() + [("marker", 1), ("plain", 1)],
+            depth, buffered=True)) for _ in range(2)]
         self.submodules += fifos
         self.comb += [fifo.reset.eq(flush) for fifo in fifos]
-        heads  = []
-        gaps   = []
-        errors = []
+
+        # Per lane inputs, registered with their marker/error flags (timing: the Symbol compares in
+        # their own cycle).
+        heads   = []
+        gaps    = []
         disarms = []
-        # Input words registered with their marker/error flags (timing: the Symbol compares in their
-        # own cycle, not before the FIFO write/gap counter; Tang Mega 138K Pro lanes clock, t16w).
-        inputs = []
-        markers_in = []
-        words_in   = [] # Registered input words (data, ctrl), aligned with the marker/error flags.
+        inputs  = []
+        errors     = [] # Debug (fork): per lane error words (not corrupted marker words).
+        markers_in = [] # Debug (fork): per lane marker words received.
+        words_in   = [] # Debug (fork): registered input words (data, ctrl).
         for lane in range(2):
-            head      = Signal()
-            gap_count = Signal(max=gap + 1)
-            marker_c  = Signal()
-            error_c   = Signal()
-            trail_c   = Signal()
-            valid_in  = Signal()
-            data_in   = Signal(len(sinks[lane].data))
-            ctrl_in   = Signal(len(sinks[lane].ctrl))
-            marker_in = Signal()
-            plain_in  = Signal()
-            error_in  = Signal()
-            trail_in  = Signal()
+            head       = Signal()
+            gap_count  = Signal(max=gap + 1)
+            marker_c   = Signal()
+            error_c    = Signal()
+            trail_c    = Signal()
+            valid_in   = Signal()
+            data_in    = Signal(len(sinks[lane].data))
+            ctrl_in    = Signal(len(sinks[lane].ctrl))
+            marker_in  = Signal()
+            plain_in   = Signal()
+            error_in   = Signal()
+            trail_in   = Signal()
             trail_hold = Signal()
             tolerated  = Signal(2) # Isolated error words tolerated since the gap was reached.
             isolated   = Signal()  # Error word tolerated (gap reached, budget left).
@@ -194,7 +190,6 @@ class LaneDeskew(LiteXModule):
                 sinks[lane].ready.eq(1),
                 marker_c.eq(marker_match(sinks[lane].data, sinks[lane].ctrl)),
             ]
-            # Error Symbol in the word.
             if error_symbol is not None:
                 is_e = [sinks[lane].ctrl[i] & (sinks[lane].data[8*i:8*(i+1)] == error_symbol)
                     for i in range(nsym)]
@@ -222,13 +217,9 @@ class LaneDeskew(LiteXModule):
             ]
             inputs.append(valid_in)
             words_in.append((data_in, ctrl_in))
-            # Words without marker (nor error Symbol) received on the lane (saturated to gap). Once
-            # the gap is reached, up to max_isolated error words neither break it nor disarm the search
-            # (isolated errors in a Logical Idle: Acorn Mini TX -> Tang Mega 138K Pro, a K28.4 then a
-            # K28.4 K28.4 D0.0 D0.0 word ~50 words before each TS burst on both lanes: the search,
-            # armed on the gap, was disarmed before the first markers of every Recovery, the lanes never
-            # paired until a retrain, t48). A lane not word aligned yet receives garbage with error
-            # words in quick succession: still disarms.
+            heads.append(head)
+            # Words without marker nor error Symbol received on the lane (saturated to gap); once the
+            # gap is reached, up to max_isolated error words neither break it nor disarm the search.
             self.comb += isolated.eq((gap_count == gap) & (tolerated != max_isolated))
             self.sync += If(valid_in,
                 If(marker_in,
@@ -243,23 +234,14 @@ class LaneDeskew(LiteXModule):
                     gap_count.eq(gap_count + 1)
                 )
             )
-            heads.append(head)
-            gap_reached = Signal(name=f"gap{lane}")
-            self.comb += gap_reached.eq(gap_count == gap)
-            gaps.append(gap_reached)
-            # Error word (not a corrupted marker word): disarms an armed search. An error word whose
-            # error Symbols end it (trailing run) disarms only if the next word on the lane is not a
-            # marker word: the first COM Symbols of a TS Ordered Set (or the Symbol before it) received
-            # as error_symbol at the end of the word before the marker word, on the first Ordered Set
-            # after the gap: the search was disarmed, no gap again before U0 (Recovery/Hot Reset TS
-            # stream), the lanes never paired (Tang Mega 138K Pro Hot Reset loops, t45). Decided on the
-            # next word (registered, timing).
-            disarm = Signal(name=f"disarm{lane}")
+            gaps.append(gap_count == gap)
+            # Error word (not a corrupted marker word) disarming an armed search; with its error
+            # Symbols ending it, decided on the next word (not followed by a marker word).
+            disarm = Signal()
             self.sync += If(valid_in, trail_hold.eq(error_in & ~marker_in & trail_in & ~isolated))
             self.comb += disarm.eq(valid_in & (
                 (error_in & ~marker_in & ~trail_in & ~isolated) | (trail_hold & ~marker_in)))
             disarms.append(disarm)
-            # Debug: error words (not corrupted marker words), disarming or not.
             error = Signal(name=f"error{lane}")
             self.comb += error.eq(valid_in & error_in & ~marker_in)
             errors.append(error)
@@ -267,7 +249,7 @@ class LaneDeskew(LiteXModule):
             self.comb += marker_seen.eq(valid_in & marker_in)
             markers_in.append(marker_seen)
         self.heads = heads
-        # Debug: per lane marker words / error words received, gap reached (one cycle each).
+        # Debug (fork): per lane marker words / error words received, disarms, gap reached.
         self.markers_in = markers_in
         self.words_in   = words_in
         self.errors_in  = errors
@@ -276,24 +258,22 @@ class LaneDeskew(LiteXModule):
 
         # Search armed after a gap on both lanes (no marker in the FIFOs, dropped while searching),
         # first markers paired; aligned until the markers are no longer paired (second mismatch
-        # without paired markers in between).
+        # without paired markers in between, or a marker against a plain data word).
         both     = Signal()
         mismatch = Signal()
-        # Head word without K Symbol (flag stored with the word, timing: Tang Mega 138K Pro lanes clock).
-        plain    = [Signal(name=f"plain{n}") for n in range(2)]
-        self.comb += [plain[n].eq(fifos[n].source.valid & fifos[n].source.plain) for n in range(2)]
-        # Pairs released while aligned, with their head flags, registered: the aligned mismatch
-        # decision one cycle later (timing: FIFO outputs -> pairing state, Tang Mega 138K Pro t29).
-        pair_r  = Signal()
-        head_r  = [Signal(name=f"head_r{n}")  for n in range(2)]
-        plain_r = [Signal(name=f"plain_r{n}") for n in range(2)]
         overflow = Signal() # A word received with a full FIFO (dropped).
+        plain    = [Signal() for n in range(2)]
+        # Pairs released while aligned, with their head flags, registered (timing).
+        pair_r   = Signal()
+        head_r   = [Signal() for n in range(2)]
+        plain_r  = [Signal() for n in range(2)]
         self.comb += [
             both.eq(fifos[0].source.valid & fifos[1].source.valid),
             overflow.eq(Reduce("OR", [inputs[n] & ~fifos[n].sink.ready for n in range(2)])),
             flush.eq(overflow & (armed | aligned)),
+            *[plain[n].eq(fifos[n].source.valid & fifos[n].source.plain) for n in range(2)],
         ]
-        self.overflow = overflow # o: A word dropped (FIFO full, debug).
+        self.overflow = overflow # o: A word dropped (FIFO full, debug, fork).
         unpaired = Signal()
         self.comb += unpaired.eq(pair_r & (head_r[0] != head_r[1]))
         self.sync += self.lost.eq(Mux(aligned, Cat(
@@ -303,7 +283,7 @@ class LaneDeskew(LiteXModule):
             unpaired & ~mismatch & ((head_r[0] & plain_r[1]) | (head_r[1] & plain_r[0])) &
                 ~self.clear & ~overflow), 0))
         self.sync += [
-            If(self.clear | (overflow & (armed | aligned)),
+            If(self.clear | flush,
                 aligned.eq(0),
                 armed.eq(0),
                 mismatch.eq(0)
@@ -318,8 +298,6 @@ class LaneDeskew(LiteXModule):
                     armed.eq(0)
                 )
             ).Elif(pair_r & (head_r[0] != head_r[1]),
-                # Second mismatch, or a marker against a plain data word (no K Symbol: not a
-                # corrupted marker): the lanes are no longer paired / were paired Ordered Sets apart.
                 If(mismatch | (head_r[0] & plain_r[1]) | (head_r[1] & plain_r[0]),
                     aligned.eq(0)
                 ).Else(
@@ -330,7 +308,7 @@ class LaneDeskew(LiteXModule):
             )
         ]
         self.sync += [
-            pair_r.eq(aligned & both & ~self.clear & ~(overflow & (armed | aligned))),
+            pair_r.eq(aligned & both & ~self.clear & ~flush),
             *[head_r[n].eq(heads[n])  for n in range(2)],
             *[plain_r[n].eq(plain[n]) for n in range(2)],
         ]
@@ -781,7 +759,7 @@ class LaneTXPacker(LiteXModule):
             )
         ]
 
-# Lane TX Symbol Shift -----------------------------------------------------------------------------
+# Lanes TX Symbol Shift ----------------------------------------------------------------------------
 
 class LaneTXSymbolShift(LiteXModule):
     """64-bit link words delayed by shift symbols (1-7, Logical Idle symbols before the first word,
