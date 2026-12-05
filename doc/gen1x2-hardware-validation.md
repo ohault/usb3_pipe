@@ -744,6 +744,12 @@ both:
   kept through the Recoveries like the idle run (reactive acknowledges, Advertisement on each U0
   re-entry) until disabled.
 
+Hardware (t68, H 5318d4f vs H2 f0da663 alternating, 20+20 loads, same Device): Host with more than 100 U0
+entries at 5s 8/20 vs **0/20** (p 0.0033), no Hot Reset before the first run on H2 (first U0 at 4.7ms,
+then nothing), cycling during the runs 3/20 vs **0/20** (pooled with t67: 12/40 vs 0/20, p 0.005); runs
+100/100 vs 159/160 (one `link_init` timeout at step 24, not significant: p ~0.35); 20 more runs on 3 H2
+loads 60/60, x2-disable/x2-enable 0.10-0.17s.
+
 ### Looping loads: Host Lane 1 loses 2 COM Symbols at the end of the TS2 burst (2026-11-14)
 
 Host LiteScope capture (`--with-analyzer --analyzer-group realign`, built at `99ba623`, timing met:

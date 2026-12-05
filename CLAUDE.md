@@ -441,7 +441,11 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   Recovery); runs 100/100 both; dead loads 0/40 (B0 gateware Device 0/132). Fix f0da663 (scripted host only): idle
   run at the first U0 entry after a Polling.Idle (no Hot Reset/idle_delay), test run done kept through Recoveries;
   `test_idle_init_after_training`, `test_core_x2_host_script_idle*` (run Hot Reset only), 38 X2 sims, fast suite 7
-  known. t68 (sent): H vs H2 (f0da663) alternating, Device DL.
+  known. t68 (H2 = f0da663 vs H, 20+20 loads, Device DL, H2 WNS +0.277ns): **fix confirmed**: Host >100 U0 entries at
+  5s 8/20 vs 0/20 (p 0.0033), no Hot Reset before the first run on H2 (U0 at 4.7ms then quiet), cycling during runs
+  3/20 vs 0/20 (pooled with t67 12/40 vs 0/20, p 0.005); runs 100/100 vs 159/160 (one H2 `link_init` timeout at step
+  24, last words 00b400b4/fefefef7, p ~0.35: watch, capture with the `script` group if it recurs); 3 H2 loads 60/60
+  more runs, x2-disable/enable 0.10-0.17s; dead loads 0/40 (DL Device 0/160 over t66-t68).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
