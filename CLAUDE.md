@@ -368,6 +368,16 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   (worktree ../usb3_pipe_pr16, 5152ff3 on 643ecaa prbs wrap fix, from upstream 29877a2): TestPHYX2 sims pass, for
   the user to open after t60. Fork: same change to apply after t60. t60 (sent): C = gen1x2-hw-fixes builds, 10 loads
   + x2-disable/x2-enable on each, retrains, 120s PRBS readout, Device loaded alone.
+  t60 results (C, U0 excluded): builds +0.245/+0.241ns; 10/10 loads U0 x2 0 errors 606 MB/s; x2-enable 10/10 (Device
+  lfps_reset 1, re-init 0/0, back to x2 in 0.67-2.45s: the Host's Polling.LFPS cycles); retrains 15/15; prbs 120s
+  610 MB/s (wrap handled); Device alone: no Compliance (Polling.LFPS loop). But without the re-init in U0 the fork
+  `test_core_x2_lanes_reinit` (forced transceiver re-init in U0) recovered ~1ms later (timeout) instead of at once:
+  final fix = re-init in U0 once per U0 entry. Upstream sim model never drove `rx_decode_errors` (since #211: the lanes
+  re-init dead in upstream sims), fixed with `--rx-reset-quiet`/`--host-warm-reset` and
+  `test_phy_x2_x1_warm_reset_u0` (reproduces the t58 failure: sim timeout with 29877a2, passes with the fix). Branch
+  `gen1x2-warm-reset-u0` (worktree ../usb3_pipe_pr16, b91cd53 = prbs wrap 49f97d1 + Device-alone doc 86d494a + fix;
+  supersedes `gen1x2-hw-fixes`/`usb3-lanes-prbs-wrap`, not to be opened): 26 X2 sims pass. Fork: same once-per-U0
+  change. t61 (sent): D = b91cd53 builds, same tests as t60.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
