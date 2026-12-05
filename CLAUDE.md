@@ -468,6 +468,13 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   44.4ms, no restart/error), post-disable growth 0 both; H3 histories = the cycle from the first U0 (~4.7ms) to the
   idle_delay Hot Reset at 14.7ms; H4 load 12: U0 at 4729us, 1-2 Recoveries, Hot Reset at 4733us (idle_now), the
   other H4 loads one U0 and no Hot Reset. Not exercised: the 4ms wait timeout/run restart (no storm load).
+  Fork convergence continued (4463dfb): sim.py got #216's sim changes 3-way (SerDes model `rx_decode_errors` driven +
+  `rx_errors_hold`: the fork sim never drove it either, the lanes RX re-init was dead in fork sims; --rx-reset-quiet,
+  --host-warm-reset; `test_phy_x2_x1_warm_reset_u0` added), serdes.py `rx_decode_errors` on the base class as upstream;
+  39 X2 sims, fast suite 7 known. Upstream lines still replaced vs 8458c2a: sim.py 115 (fork lane fault injection
+  restructured in `add_lanes_rx_debug`, a superset; model re-init; option docs: kept), debug.py 29, phy.py 20,
+  host_model.py 20, serdes.py 18, prbs.py 17 (prbs/debug/host_model differences are fork additions). t72 (sent): H4
+  long soak (60 loads x 30 runs, storm loads to exercise the 4ms timeout/run restart).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
