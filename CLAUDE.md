@@ -350,6 +350,17 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   SFP-0<->SFP-0/SFP-1<->SFP-1): first hardware check of upstream master 29877a2 Gen 1x2 (PRBS, 20 loads Host first
   then Device, retrains, x2-disable/enable, Device loaded first, 120s idle + 60s PRBS soak) with the fork 08b3e59 as
   the reference (10 loads); report ~/usb3_pipe/build/hw_runs/upstream_x2/t58/report_t58.md on the NUC.
+  t58 results: all builds met (A host/device +0.259/+0.258ns, B +0.240/+0.183ns); A 20/20 loads U0 x2, 0 PRBS
+  errors, 604 MB/s (B 10/10, 597 MB/s), Device lane_swap 0 (straight cables), 120s idle U0 stable; Host retrains
+  25/25; x2-disable 5/5 Gen 1x1 clean 303 MB/s, but **x2-enable 0/5**: the Host Warm Reset LFPS is not detected by
+  the Device in U0 at Gen 1x1 (lfps_reset 0, lfps_wakeup_u3 one per Warm Reset, ~1.9M short bursts), no other U0
+  exit with the PRBS stand-ins (link_activity 1, no deskew trigger at x1); the fork B misses it too, hidden by its
+  PRBS resync (directed Recovery). Device loaded first: no Compliance (Polling.LFPS/ExitToRxDetect loop with the
+  Host PHY held in reset), trains when the Host comes. Upstream `usb3_lanes.py prbs` wrapped at 60s (fix branch
+  `usb3-lanes-prbs-wrap`, worktree ../usb3_pipe_pr16, 643ecaa, for the user to open). FTDI: Host now 1-2, Device 1-5.
+  t59 (sent): fork B bitstreams, PRBS resync off, Warm Reset at Gen 1x1 in U0 with the Device lanes RX errors re-init
+  on vs off (`rx-reinit-disable`): H1 re-init in U0 resets the GTP RX/RXErrorMonitor (gap restarts tResetDelay), H2 the
+  40ns RX idle spike rejection splits the LFPS.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
