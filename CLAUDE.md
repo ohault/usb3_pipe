@@ -387,6 +387,13 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   [enjoy-digital/usb3_pipe#216](https://github.com/enjoy-digital/usb3_pipe/pull/216) (opened by the user)
   (supersedes gen1x2-hw-fixes, usb3-lanes-prbs-wrap, gen1x2-warm-reset-u0: not to be opened). Fork back to the C
   logic (test_core_x2_lanes_reinit without the immediate re-deskew check), 38 X2 sims pass.
+  Fork convergence (2026-12-05): `phy.py` rebuilt from #216's (upstream + Warm Reset fix) with the fork extras
+  (rx_keep, COM-at-head Recovery, debug enables/outputs, lanes activity register; X2Link `cd=` alias, aligner kept
+  while rx_keep), fork add_levels_stable/lanes view/X2Link cd variants dropped (ebd08e6: 143 changed lines vs
+  upstream, was 560); `lanes.py` = upstream + LaneDeskew debug outputs (0c62cf2: +27 lines, was 174). Full suite 7
+  known, 38 X2 sims. Remaining variants: sim.py (116 upstream lines replaced), debug.py, serdes.py, host_model.py,
+  prbs.py. t62 (sent): fork A 08b3e59 vs B 0c62cf2 scripted host + Device Core, 10+10 loads x 20 runs, Gen 1x1,
+  x2-enable.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
