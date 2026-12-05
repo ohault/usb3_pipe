@@ -418,6 +418,13 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   "polling" bursts (the Host LFPS chopped at the Device RX: Polling LFPS handshake never done): open (Device RX idle
   detection on noisy loads; candidates: 40ns spike rejection, GTP OOB). qpll_refclk_lost reads 1 on every load (not a
   marker).
+  t65 (upstream Device Core, Host fork A, 12+12 loads x 20 runs): U = upstream 8458c2a (#216, X2Link aligner reset on
+  ~rx_ready, no rx_keep) **240/240, 0 errors, 0 storms, 0 dead loads** (Device WNS +0.205ns): the upstream Gen 1x2
+  Device Core validated on hardware; U0r (U without the reset, local edit) 220/240 (1 dead load), 0 storms; Gen 1x1
+  3/3 loads 20/20 each, x2-enable 6/6 (0.095-0.156s). Noisy U loads (Device lane 1 realign up to 42k) did not storm:
+  upstream's reset does not storm, the fork storms come from the reset combined with the rx_keep exception
+  (hypothesis, 12 clean loads at B's ~19% rate: p ~0.08): no upstream change needed. Dead loads (Device Polling.LFPS
+  chopped LFPS, ~5-15% of loads with most Device variants) stay open, independent of the aligner.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
