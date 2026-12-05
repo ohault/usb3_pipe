@@ -399,6 +399,14 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   vs 0/13 during runs with an A Device (crossed: A Host + B Device 1/3), runs still pass; B loads noisier
   (deskew_lost_u0/realign_u0) but B Host + A Device as noisy. t63 (sent): Device C2 = 734033e (re-init not in U0,
   WITHOUT the refactor) vs B, Host A, 12+12 loads, storm start timing + LTSSM history.
+  t63 results: storms C2 0/12 vs B 3/12 (31917/31813/796 pending_hp): the REFACTOR, not the re-init change (#216
+  cleared); dead loads (no U0, Host port-reset loop) C2 2/12 vs B 0/12 (t62: A 2/10, B 0/13): the refactor fixes
+  them; runs C2 200/240, B 239/240. Storms start in the first 0.3-0.8s of the runs around a scripted Hot Reset (0 in
+  idle U0), the big ones last until a Host port reset (~32k total); Device-only fast loops (Recovery 1-2 ticks, Hot
+  Reset 2-3 ticks, Host stays U0/Recovery.Idle), Device lane 1 realign 138k-235k (non-storm 0-80), com_slip 800-3400.
+  On the Acorn path the only functional refactor change is the USB3PHYX2Link RX aligner reset (~rx_ready & ~rx_keep;
+  A/C2 never reset it). t64 (sent): B0 = B without the aligner reset (local patch) vs B, 12+12 loads, frozen storm /
+  dead load LTSSM histories.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
