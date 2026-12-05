@@ -425,6 +425,14 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   upstream's reset does not storm, the fork storms come from the reset combined with the rx_keep exception
   (hypothesis, 12 clean loads at B's ~19% rate: p ~0.08): no upstream change needed. Dead loads (Device Polling.LFPS
   chopped LFPS, ~5-15% of loads with most Device variants) stay open, independent of the aligner.
+  t66 (fork 5318d4f, Host H + Device DL `lfps`/DW `warm` LiteScope groups, met): **0 dead loads in 80** (p ~0.017 at
+  5%; B0 gateware Device now 0/92 with Host A or H vs A/C2/B/U0r Devices 7/46): no dead capture. Good-load reference:
+  Host Polling LFPS at the Device lane 0 clean (one ~1.0us raw run per burst, period ~7.5us, no gap > 80ns; lane 1
+  idle by design; no rx_reset in Polling.LFPS; raw idle chopped only after the RxEQ entry, also on good loads;
+  lfps_rx_polling on 2/8 bursts). New: Device start-up U0<->Recovery 12us cycling on ~3/4 loads (median 503/686 U0
+  entries in 5s, max 7262) until the scripted host's first Hot Reset (~3s), all loads in U0 at 5s; t64/t65 used Host
+  A (08b3e59). Fork head sims `host_script_idle*` pass. t67 (sent): Host A vs H alternating, Device DL, counters at
+  1/3/5s before any script, histories of the cycle, dead-load captures.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
