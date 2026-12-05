@@ -9,6 +9,8 @@
 Gen 1x2 (two lanes, simulation only, USB 3.2 6.13, see doc/notes/gen2-x2-roadmap.md).
 """
 
+from types import SimpleNamespace
+
 from migen import *
 from migen.genlib.cdc import MultiReg, PulseSynchronizer
 from migen.fhdl.tools import insert_reset
@@ -26,7 +28,6 @@ from usb3_pipe.ltssm      import USB3LTSSM, SSPPolling
 from usb3_pipe.scrambling import LFSR_SEED_LANE0, LFSR_SEED_LANE1
 from usb3_pipe.lanes      import LaneStriper, LaneDestriper, LaneDeskew, LaneSwap, lane_layout, link_layout
 from usb3_pipe.lanes      import LaneTXPacker, LaneRXAligner, LaneTXSymbolShift
-from usb3_pipe.framing    import gen2_link_layout as link_pairs_layout
 from usb3_pipe.datapath   import RXWordAligner
 from usb3_pipe.framing    import gen2_link_layout, WordsToPairs, PairsToWords, WordsPacker
 from usb3_pipe.framing    import PacketsBuffer, LinkCommandPacketsBuffer, LogicalIdleFilter, WordsNarrower
@@ -349,11 +350,6 @@ class USB3PHY(LiteXModule):
       Gen2PIPE (add_gen2: Gen 2 TSEQ/TS1/TS2, SDS/Logical Idle, gen2_active), else at Gen 1 speed.
       The Link Layer switches to SuperSpeedPlus operation on gen2_active (usb3_core.link).
     - with_u1u2=False (Gen 1x1): no U1/U2 Link Power Management (less logic, see USB3LTSSM).
-    - pipe_cd with lanes=2 (Gen 1x2, Gen 1): the lanes logic (USB3PIPEs, lanes swap/events, striping,
-      deskew/destriping, RX errors monitors, the link interface sink/source/sink_x1/source_x1: SerDes
-      renamed by the caller) in pipe_cd at pipe_clk_freq, the LTSSM/SuperSpeedPlus Polling in sys
-      (LTSSM signals resynchronized: add_lanes_ltssm_view); no Link words CDC (PRBS stand-ins in
-      pipe_cd: PRBSLinkTester cd). Ex: Tang Mega 138K Pro Gen 1x2 (LTSSM at 62.5MHz).
     - pipe_cd (Gen 1x1): USB3PIPE (and SerDes, renamed by the caller) in the pipe_cd clock domain at
       pipe_clk_freq (>= 125MHz), LTSSM and Link interface in sys (LinkWordsCDC): ex. sys at 62.5MHz
       with link_words=2 on FPGAs where the LTSSM/Link Layer can't reach 125MHz. pipe_rx_depth: RX
@@ -362,6 +358,12 @@ class USB3PHY(LiteXModule):
       word quads (128-bit, Gen 2 DPP data up to 16 bytes per cycle), Gen 1 words in pairs. The
       PHY reset is resynchronized to pipe_cd and resets the pipe_cd logic of the PHY (PIPE,
       Gen2PIPE, CDC) as the sys one.
+    - pipe_cd with lanes=2 (Gen 1x2, Gen 1): the lanes logic (USB3PIPEs, lanes swap/events,
+      striping, deskew/destriping, RX errors monitors, the sink/source/sink_x1/source_x1 interface:
+      SerDes renamed by the caller) in pipe_cd at pipe_clk_freq, a lanes_logic submodule; the
+      LTSSM/SuperSpeedPlus Polling in sys, seen by the lanes logic through a view of resynchronized
+      signals (add_lanes_ltssm_view: the LTSSM controls as one group). No Link words CDC: the
+      lanes interface is in pipe_cd.
 
     Link interface (what a USB3 Link Layer needs from the PHY, the Link Layer does not have to know
     the PHY internals):
@@ -469,10 +471,10 @@ class USB3PHY(LiteXModule):
                     s.rx_reset, pipe_cd)
             else:
                 # Gen 1x2 lanes in pipe_cd: the RX errors re-initialization is a pipe_cd request.
-                rx_reset_sys = Signal()
+                rx_reset_cd = Signal()
                 self.specials += MultiReg(ltssm.exit_to_rx_detect | self.serdes_rx_reset,
-                    rx_reset_sys, pipe_cd)
-                self.lanes_module().comb += s.rx_reset.eq(rx_reset_sys | reinit)
+                    rx_reset_cd, pipe_cd)
+                self.lanes_module().comb += s.rx_reset.eq(rx_reset_cd | reinit)
 
         # Endpoints --------------------------------------------------------------------------------
         if lanes == 1:
@@ -527,16 +529,19 @@ class USB3PHY(LiteXModule):
         Recovery) is re-initialized (rx_reset for reset_cycles), then not monitored for holdoff (CDR
         lock). Not in U0: a Warm Reset LFPS received in U0 decodes as errors and re-initialized the
         lane ~1200 times per second, the Artix7 GTP decoding no errors for a while after each RX
-        reset, so that the Warm Reset was never detected (two Acorn Minis, Gen 1x1: the Device stuck
-        in U0, t58/t59; fixed t60 10/10); a single re-initialization per U0 entry left lanes
-        receiving badly (Device Recovery loops, t61). A lane gone bad in U0 leads to Recovery
-        (deskew lost, Link Layer errors), where the monitor runs.
-        rx_errors_reinit_enable (default 1) disables it (debug), rx_errors_reinit: re-initialization
-        pulses (per lane, debug counters). Returns the per lane rx_reset requests."""
+        reset, so that the Warm Reset (tResetDelay of LFPS with errors) was never detected (two
+        Acorn Minis, Gen 1x1: the Device stuck in U0); a single re-initialization per U0 entry left
+        lanes receiving badly (Device Recovery loops). A lane gone bad in U0 leads to Recovery anyway
+        (Gen 1x2 deskew lost, Link Layer errors), where the monitor runs.
+        The SerDes decode errors are monitored (rx_decode_errors when the SerDes has it: not the
+        transceiver specific errors, ex: GTR12 RX stalls), and its rx_errors held during the
+        re-initialization and holdoff (rx_errors_hold). rx_errors_reinit: re-initialization pulses
+        (per lane, debug counters), rx_errors_reinit_enable (default 1): 0 disables it (debug, fork).
+        Returns the per lane rx_reset requests."""
         ltssm = self.ltssm
-        L     = self.lanes_module() # Lanes logic (pipe_cd with it: the counters in pipe_cd).
-        self.rx_errors_reinit_enable = Signal(reset=1)       # i (sys)
-        self.rx_errors_reinit        = Signal(len(serdes))   # o: Re-initialization pulses (lanes logic).
+        L     = self.lanes_module() # Lanes logic (with pipe_cd: the monitors in pipe_cd).
+        self.rx_errors_reinit_enable = Signal(reset=1)     # i (sys, debug).
+        self.rx_errors_reinit        = Signal(len(serdes)) # o: Re-initialization pulses (lanes logic).
         symbols_sys = Signal()
         self.comb += symbols_sys.eq(Reduce("OR", [ltssm.fsm.ongoing(state) for state in [
             "Polling.RxEQ", "Polling.Active", "Polling.Configuration", "Polling.Idle",
@@ -552,7 +557,7 @@ class USB3PHY(LiteXModule):
             reset   = Signal(max=reset_cycles + 1)
             request = Signal()
             # Re-initialization/holdoff, idle conditions and errors input registered: the window
-            # counters one cycle behind (timing: Tang Mega 138K Pro lanes clock, hold -> errors, t30).
+            # counters one cycle behind (timing: Tang Mega 138K Pro lanes clock).
             busy  = Signal()
             quiet = Signal()
             err   = Signal()
@@ -587,89 +592,14 @@ class USB3PHY(LiteXModule):
                 )
             ]
             L.comb += request.eq(reset != 0)
-            # rx_errors held during the re-initialization and its holdoff (not monitored): a lane
-            # receiving a Warm Reset LFPS in U0 decodes errors continuously and is re-initialized
-            # every ~110us, the RX reset clearing the decode errors monitor: the Warm Reset
-            # (ResetDetectDelay of continuous LFPS) was never detected (two lanes Tang build, t16s).
-            # The monitor itself stays in the RX clock domain reset with the RX: reset-less, it kept
-            # its errors through a RX reset without RX clock (Acorn GTP: re-initialization loop,
-            # no training, t16t).
+            # rx_errors held during the re-initialization and its holdoff: a lane receiving a Warm
+            # Reset LFPS in U0 decodes errors continuously and is re-initialized every ~110us, the RX
+            # reset clearing the RX error monitor: the Warm Reset (tResetDelay of continuous LFPS) was
+            # never detected (Tang Mega 138K Pro Gen 1x2).
             if hasattr(s, "rx_errors_hold"):
                 L.comb += s.rx_errors_hold.eq((reset != 0) | (hold != 0))
             requests.append(request)
         return requests
-
-    def lanes_module(self):
-        """Module of the lanes logic: the PHY, or with pipe_cd its lanes_logic submodule (renamed to
-        pipe_cd)."""
-        return self if self.pipe_cd is None else self.lanes_logic
-
-    def lanes_add(self, name, module):
-        """Lanes logic submodule (pipe_cd with it), also reachable as a PHY attribute."""
-        if self.pipe_cd is None:
-            setattr(self, name, module)
-        else:
-            setattr(self.lanes_module(), name, module)
-            object.__setattr__(self, name, module)
-        return module
-
-    def add_lanes_level(self, s, name):
-        """sys level seen by the lanes logic (pipe_cd: resynchronized, reset value kept)."""
-        if self.pipe_cd is None:
-            return s
-        o = Signal(len(s), reset=s.reset.value if isinstance(s, Signal) else 0, name=f"lanes_{name}")
-        self.specials += MultiReg(s, o, self.pipe_cd, reset=o.reset.value)
-        return o
-
-    def add_lanes_levels_stable(self, signals, names):
-        """sys levels resynchronized together to pipe_cd (add_levels_stable)."""
-        return self.add_levels_stable(signals, names, self.pipe_cd)
-
-    def add_lanes_ltssm_view(self, ltssm):
-        """LTSSM signals seen by the lanes logic (Gen 1x2): the LTSSM itself, or with pipe_cd a view
-        in pipe_cd: LTSSM outputs (levels) resynchronized to pipe_cd, LTSSM inputs driven by the
-        lanes logic resynchronized to sys (pipe_to_ltssm: LTSSM_PIPE_PULSES as pulses; the lanes TS1/TS2
-        events: their rising edges as pulses, and their levels, held a window while the Ordered Sets
-        are received at Gen 1x2, so that the LTSSM still sees them after a state change that clears
-        its TS evidence while the partner keeps sending them)."""
-        cd = self.pipe_cd
-        if cd is None:
-            return ltssm
-        from types import SimpleNamespace
-        lt = SimpleNamespace()
-        outputs = [name for name, _, direction in LTSSM_PIPE_INTERFACE if direction == "o"]
-        outputs += ["rx_keep", "u0", "ssp_polling", "compliance"]
-        # All the outputs resynchronized together (same pipe_cd cycle for the levels changing in the
-        # same sys cycle): separately resynchronized, tx_ready/idle_handshake could show a gap at
-        # the Idle handshake -> U0 transition (the TX scramblers reset out of both: restarted in U0,
-        # the partner descrambles garbage on both lanes, t32), and the TS requests vs idle_handshake
-        # a cycle without TS nor scrambled stream at the Idle handshake start.
-        values = self.add_lanes_levels_stable([getattr(ltssm, name) for name in outputs], outputs)
-        for name, value in zip(outputs, values):
-            setattr(lt, name, value)
-        for name, width, direction in LTSSM_PIPE_INTERFACE + [("lanes_deskew_lost", 1, "i")]:
-            if direction != "i":
-                continue
-            ltssm_s = getattr(ltssm, name)
-            lt_s    = Signal(width, reset=ltssm_s.reset.value, name=f"lanes_{name}")
-            setattr(lt, name, lt_s)
-            if name in ["ts_rx_ts1", "ts_rx_ts1_inv", "ts_rx_ts2"]:
-                # Rising edges through the pulse synchronizer (single PIPE pulses: Gen 1x1 on the
-                # Configuration Lane) and the level resynchronized (lanes events held a window
-                # while the Ordered Sets are received, Gen 1x2: still seen after an LTSSM state
-                # change that clears its TS evidence).
-                lt_d  = Signal()
-                edge  = Signal()
-                pulse = Signal()
-                level = Signal()
-                self.lanes_module().sync += lt_d.eq(lt_s)
-                self.lanes_module().comb += edge.eq(lt_s & ~lt_d)
-                self.pipe_to_ltssm(name, edge, pulse, cd)
-                self.specials += MultiReg(lt_s, level)
-                self.comb += ltssm_s.eq(pulse | level)
-            else:
-                self.pipe_to_ltssm(name, lt_s, ltssm_s, cd)
-        return lt
 
     def add_lanes(self, serdes, sys_clk_freq, role, timer_scale, x2_capable, gen2_capable=False,
         lane_swap_detect=False):
@@ -693,29 +623,24 @@ class USB3PHY(LiteXModule):
         Not implemented: SuperSpeedPlus Link Layer (Type 1/Type 2 traffic, 4-bit HSEQ...), framing
         alignment of the 64-bit link words.
         """
-        # Lane Swap --------------------------------------------------------------------------------
-        # Logical lanes on the physical SerDes (USB Type-C plug orientation): with
-        # lane_swap_detect, the Configuration Lane is the physical lane receiving the partner's
-        # Polling.LFPS (lane_swap = 1: Lane 0 on serdes[1]), else lane_swap input (default 0).
         # Lanes logic (PIPEs, lanes swap/events/datapath, RX errors monitors): in sys, or with
         # pipe_cd in pipe_cd at pipe_clk_freq (a submodule renamed to it), the LTSSM/SuperSpeedPlus
-        # Polling in sys: their signals seen by the lanes logic through the LTSSM view (self.lt,
+        # Polling in sys: their signals seen by the lanes logic through the LTSSM view (lanes_lt,
         # add_lanes_ltssm_view: resynchronized).
         cd = self.pipe_cd
-        lanes_clk_freq = sys_clk_freq if cd is None else self.pipe_clk_freq
+        self.lanes_clk_freq = lanes_clk_freq = sys_clk_freq if cd is None else self.pipe_clk_freq
         if cd is None:
             L = self
         else:
             L = ClockDomainsRenamer({"sys": cd})(LiteXModule())
             self.lanes_logic = L
-        self.lanes_clk_freq = lanes_clk_freq
+
+        # Lane Swap --------------------------------------------------------------------------------
+        # Logical lanes on the physical SerDes (USB Type-C plug orientation): with
+        # lane_swap_detect, the Configuration Lane is the physical lane receiving the partner's
+        # Polling.LFPS (lane_swap = 1: Lane 0 on serdes[1]), else lane_swap input (default 0).
         self.lanes_phys_serdes = serdes # Physical SerDes (RX status: comma realignments).
-        lane_swap_unit = LaneSwap(serdes, detect=lane_swap_detect)
-        if cd is None:
-            self.lane_swap_unit = lane_swap_unit
-        else:
-            L.lane_swap_unit = lane_swap_unit
-            object.__setattr__(self, "lane_swap_unit", lane_swap_unit)
+        lane_swap_unit = self.lanes_add("lane_swap_unit", LaneSwap(serdes, detect=lane_swap_detect))
         self.lane_swap = lane_swap_unit.swap
         serdes = lane_swap_unit.lanes
         self.lanes_serdes = serdes # Logical lanes SerDes (Lane 0: Configuration Lane).
@@ -732,13 +657,13 @@ class USB3PHY(LiteXModule):
                 lfsr_seed            = seed,
                 x2_lane              = True,
                 ssp                  = (lane == 0))
-            L.add_module(name=f"pipe{lane}", module=pipe)
+            self.lanes_add(f"pipe{lane}", pipe)
             pipes.append(pipe)
         self.ltssm = ltssm = USB3LTSSM(sys_clk_freq=sys_clk_freq, timer_scale=timer_scale, ssp=True,
             lanes=2)
         self.comb += ltssm.ds_port.eq(role == "host")
         lt = self.add_lanes_ltssm_view(ltssm)
-        object.__setattr__(self, "lanes_lt", lt)
+        object.__setattr__(self, "lanes_lt", lt) # Reference only (the LTSSM itself without pipe_cd).
         # Configuration Lane detection in the SuperSpeedPlus Polling, and in Compliance: a Device
         # timed out to Compliance before receiving the partner's Polling.LFPS (partner not started
         # yet) only leaves it on a Warm Reset LFPS, sent by the Host on its Configuration Lane: the
@@ -752,8 +677,7 @@ class USB3PHY(LiteXModule):
         self.add_ssp_polling(pipes[0], serdes[0], sys_clk_freq, role, timer_scale,
             x2_capable=x2_capable, gen2_capable=gen2_capable)
         self.comb += ltssm.x2.eq(self.x2) # x2 Link flow control timers (Table 7-8).
-        x2 = self.add_lanes_level(self.x2, "x2") # x2 seen by the lanes logic.
-        object.__setattr__(self, "lanes_x2", x2)
+        self.lanes_x2 = x2 = self.add_lanes_level(self.x2, "x2") # x2 seen by the lanes logic.
 
         # Lane 1: same TX/RX controls, no LFPS (6.13.12): electrical idle while Lane 0 sends LFPS.
         # Gen 1x1 negotiated (x2 = 0, single lane fallback): Lane 1 unused, in electrical idle.
@@ -773,12 +697,9 @@ class USB3PHY(LiteXModule):
         # TS1/TS2 received on both lanes (6.13.6), Idle handshake on both lanes (Lane 0 only when
         # Gen 1x1 is negotiated).
         lane1_ts1 = pipes[1].ts_rx_ts1 | pipes[1].ts_rx_ts1_inv
-        L.both_ts1     = both_ts1     = LanesEvent(pipes[0].ts_rx_ts1,     lane1_ts1)
-        L.both_ts1_inv = both_ts1_inv = LanesEvent(pipes[0].ts_rx_ts1_inv, lane1_ts1)
-        L.both_ts2     = both_ts2     = LanesEvent(pipes[0].ts_rx_ts2,     pipes[1].ts_rx_ts2)
-        if cd is not None:
-            for name, ev in [("both_ts1", both_ts1), ("both_ts1_inv", both_ts1_inv), ("both_ts2", both_ts2)]:
-                object.__setattr__(self, name, ev)
+        both_ts1     = self.lanes_add("both_ts1",     LanesEvent(pipes[0].ts_rx_ts1,     lane1_ts1))
+        both_ts1_inv = self.lanes_add("both_ts1_inv", LanesEvent(pipes[0].ts_rx_ts1_inv, lane1_ts1))
+        both_ts2     = self.lanes_add("both_ts2",     LanesEvent(pipes[0].ts_rx_ts2,     pipes[1].ts_rx_ts2))
         L.comb += [
             lt.ts_rx_ts1.eq(    Mux(x2, both_ts1.o,     pipes[0].ts_rx_ts1)),
             lt.ts_rx_ts1_inv.eq(Mux(x2, both_ts1_inv.o, pipes[0].ts_rx_ts1_inv)),
@@ -786,6 +707,70 @@ class USB3PHY(LiteXModule):
             lt.idle_handshake_done.eq(pipes[0].idle_handshake_done &
                 (pipes[1].idle_handshake_done | ~x2)),
         ]
+
+    def lanes_module(self):
+        """Module of the lanes logic: the PHY, or with pipe_cd its lanes_logic submodule (renamed to
+        pipe_cd)."""
+        return self if self.pipe_cd is None else self.lanes_logic
+
+    def lanes_add(self, name, module):
+        """Lanes logic submodule (with pipe_cd: of lanes_logic), also reachable as a PHY attribute."""
+        setattr(self.lanes_module(), name, module)
+        if self.pipe_cd is not None:
+            object.__setattr__(self, name, module)
+        return module
+
+    def add_lanes_level(self, s, name):
+        """sys level seen by the lanes logic (pipe_cd: resynchronized, reset value kept)."""
+        if self.pipe_cd is None:
+            return s
+        o = Signal(len(s), reset=s.reset.value, name=f"lanes_{name}")
+        self.specials += MultiReg(s, o, self.pipe_cd, reset=o.reset.value)
+        return o
+
+    def add_lanes_ltssm_view(self, ltssm):
+        """LTSSM signals seen by the lanes logic (Gen 1x2): the LTSSM itself, or with pipe_cd a view
+        in pipe_cd: the LTSSM outputs (controls) resynchronized to pipe_cd as one group
+        (ltssm_to_pipe), the LTSSM inputs driven by the lanes logic resynchronized to sys
+        (pipe_to_ltssm; the lanes TS1/TS2 events: their rising edges as pulses, and their levels,
+        held a window while the Ordered Sets are received at Gen 1x2, so that the LTSSM still sees
+        them after a state change that clears its TS evidence while the partner keeps sending
+        them)."""
+        cd = self.pipe_cd
+        if cd is None:
+            return ltssm
+        L  = self.lanes_module()
+        lt = SimpleNamespace()
+        outputs = [name for name, _, direction in LTSSM_PIPE_INTERFACE if direction == "o"]
+        outputs += ["rx_keep", "u0", "ssp_polling", "compliance"]
+        for name in outputs:
+            setattr(lt, name, Signal(len(getattr(ltssm, name)), name=f"lanes_{name}"))
+        self.ltssm_to_pipe(
+            Cat(*[getattr(ltssm, name) for name in outputs]),
+            Cat(*[getattr(lt,    name) for name in outputs]), cd)
+        for name, width, direction in LTSSM_PIPE_INTERFACE + [("lanes_deskew_lost", 1, "i")]:
+            if direction != "i":
+                continue
+            ltssm_s = getattr(ltssm, name)
+            lt_s    = Signal(width, reset=ltssm_s.reset.value, name=f"lanes_{name}")
+            setattr(lt, name, lt_s)
+            if name in ["ts_rx_ts1", "ts_rx_ts1_inv", "ts_rx_ts2"]:
+                # Rising edges through the pulse synchronizer (single PIPE pulses: Gen 1x1 on the
+                # Configuration Lane) and the level resynchronized (lanes events held a window
+                # while the Ordered Sets are received, Gen 1x2: still seen after an LTSSM state
+                # change that clears its TS evidence).
+                lt_d  = Signal()
+                edge  = Signal()
+                pulse = Signal()
+                level = Signal()
+                L.sync += lt_d.eq(lt_s)
+                L.comb += edge.eq(lt_s & ~lt_d)
+                self.pipe_to_ltssm(name, edge, pulse, cd)
+                self.specials += MultiReg(lt_s, level)
+                self.comb += ltssm_s.eq(pulse | level)
+            else:
+                self.pipe_to_ltssm(name, lt_s, ltssm_s, cd)
+        return lt
 
     def add_ssp_polling(self, pipe, serdes, sys_clk_freq, role, timer_scale, x2_capable,
         gen2_capable):
@@ -888,33 +873,6 @@ class USB3PHY(LiteXModule):
         for name, width, direction in LTSSM_PIPE_INTERFACE:
             if direction == "i":
                 self.pipe_to_ltssm(name, getattr(pipe, name), getattr(ltssm, name), pipe_cd)
-
-    def add_levels_stable(self, signals, names, cd):
-        """sys levels resynchronized together to cd: the cd values are updated from two equal
-        consecutive resynchronized samples only, so the levels changing in the same sys cycle change
-        in the same cd cycle, without an intermediate combination (the resynchronizers are not
-        timed: their bits can land in different cd cycles). Returns the cd levels."""
-        sync   = getattr(self.sync, cd)
-        outs   = [Signal(len(sig), reset=sig.reset.value if isinstance(sig, Signal) else 0,
-            name=f"{cd}_{name}") for sig, name in zip(signals, names)]
-        n      = sum(len(o) for o in outs)
-        reset  = 0
-        offset = 0
-        for o in outs:
-            reset  |= o.reset.value << offset
-            offset += len(o)
-        s    = Signal(n, reset=reset)
-        s_d  = Signal(n, reset=reset)
-        same = Signal()
-        self.specials += MultiReg(Cat(*signals), s, cd, reset=reset)
-        # Compare registered (timing: the outputs update enable from a register, not from the group
-        # compare): same = s(t) == s(t-1), s_d(t+1) = s(t).
-        sync += [
-            s_d.eq(s),
-            same.eq(s == s_d),
-            If(same, Cat(*outs).eq(s_d)),
-        ]
-        return outs
 
     def ltssm_to_pipe(self, value, pipe_s, pipe_cd):
         """LTSSM control(s) (levels, sys) -> PIPE (pipe_cd): level, or controls group (Cat, taken
@@ -1200,22 +1158,22 @@ class USB3PHY(LiteXModule):
         deskew on the TS1/TS2 COM words (LaneDeskew: first COM words after a gap, Table 6-34: 6.4ns
         max at the receiver), re-acquired on each TS1 phase (Polling.Active, Recovery.Active)."""
         pipes = self.pipes
-        L     = self.lanes_module()                   # Lanes logic (pipe_cd with it).
-        ltssm = self.lanes_lt                         # LTSSM signals seen by the lanes logic.
+        lt    = self.lanes_lt   # LTSSM (view) of the lanes logic.
         x2    = self.lanes_x2
+        L     = self.lanes_module()
         self.sink      = sink      = stream.Endpoint(link_layout())
         self.source    = source    = stream.Endpoint(link_layout())
         self.sink_x1   = sink_x1   = stream.Endpoint(lane_layout())
         self.source_x1 = source_x1 = stream.Endpoint(lane_layout())
         tx_enable = Signal()
-        L.comb += tx_enable.eq(ltssm.tx_ready | ltssm.idle_handshake)
+        L.comb += tx_enable.eq(lt.tx_ready | lt.idle_handshake)
 
         # TX: Striping -----------------------------------------------------------------------------
         # Logical Idle (7.2.3) striped as data (6.13.4): Idle words when the Link Layer has no data
         # (and during the Idle handshake), so that both lanes always transmit the same words in
         # lockstep (a lane TX held for a cycle, ex: full TX CDC FIFO, holds the other lane).
         striper = self.lanes_add("striper", LaneStriper())
-        L.comb += If(sink.valid & ltssm.tx_ready,
+        L.comb += If(sink.valid & lt.tx_ready,
             sink.connect(striper.sink),
         ).Else(
             striper.sink.valid.eq(tx_enable),
@@ -1225,7 +1183,7 @@ class USB3PHY(LiteXModule):
 
         # TX: Gen 1x1 (Lane 0) ---------------------------------------------------------------------
         x1_words = stream.Endpoint(lane_layout())
-        L.comb += If(sink_x1.valid & ltssm.tx_ready,
+        L.comb += If(sink_x1.valid & lt.tx_ready,
             sink_x1.connect(x1_words),
         ).Else(
             x1_words.valid.eq(tx_enable),
@@ -1244,25 +1202,27 @@ class USB3PHY(LiteXModule):
         # without COM words on both lanes (TSEQ in Polling.RxEQ, Logical Idle before Recovery), the
         # same TS1 Ordered Set on both lanes whatever the lanes latencies (6.4ns max lane-to-lane skew
         # at the receiver, Table 6-34, + per lane word alignment/SKP removal/RX buffers latencies).
-        deskew = self.lanes_add("deskew", LaneDeskew(COM.value*0x01010101, 0b1111, depth=deskew_depth,
-            error_symbol=SUB.value))
+        # RX 8b/10b errors substituted with K28.4 (SUB): corrupted COM words still markers, error words
+        # disarming the search (LaneDeskew error_symbol).
+        deskew    = self.lanes_add("deskew", LaneDeskew(COM.value*0x01010101, 0b1111,
+            depth=deskew_depth, error_symbol=SUB.value))
         destriper = self.lanes_add("destriper", LaneDestriper())
-        rx_keep_open = Signal() # Partner's Logical Idle received in an Idle handshake state.
+        # RX words kept for the Link Layer until U0 (rx_keep, fork): in the Idle handshake states,
+        # from the partner's first Logical Idle word (the partner in U0 first sends its Advertisement
+        # right away; its TS2 Ordered Sets before are not kept).
+        rx_keep_open = Signal()
         rx_pass      = Signal()
-        L.sync += If(~ltssm.rx_keep,
+        L.sync += If(~lt.rx_keep,
             rx_keep_open.eq(0)
         ).Elif(destriper.source.valid & (destriper.source.data == 0) & (destriper.source.ctrl == 0),
             rx_keep_open.eq(1)
         )
-        L.comb += rx_pass.eq(ltssm.rx_ready | (ltssm.rx_keep & rx_keep_open))
+        L.comb += rx_pass.eq(lt.rx_ready | (lt.rx_keep & rx_keep_open))
         L.comb += pipes[1].source.connect(deskew.sinks[1])
         for lane in range(2):
             L.comb += deskew.sources[lane].connect(destriper.sinks[lane])
         L.comb += [
             destriper.source.connect(source, omit={"valid", "ready"}),
-            # Words to the Link Layer in U0 and, kept by it until U0 (rx_keep), in the Idle
-            # handshake states from the partner's first Logical Idle word (the partner in U0 first
-            # sends its Advertisement right away; its TS2 Ordered Sets before are not kept).
             source.valid.eq(destriper.source.valid & rx_pass & x2),
             destriper.source.ready.eq(source.ready | ~rx_pass | ~x2),
         ]
@@ -1300,7 +1260,7 @@ class USB3PHY(LiteXModule):
         # and nothing else detects it in U0 (no COM word): every destriped word corrupted until a
         # Recovery requested by a Link Layer timeout (Device PENDING_HP_TIMER on two Acorn Minis,
         # sim.py --lane-skp-error). Same Recovery as a lane realigned in U0.
-        self.lanes_skp_recovery = Signal(reset=1) # i: Recovery on an odd SKP run in U0 (debug).
+        self.lanes_skp_recovery = Signal(reset=1) # i: Recovery on an odd SKP run in U0 (debug, fork).
         self.lanes_skp_odd      = Signal()        # o: Odd SKP run on a lane in U0 (x2).
         skp_odd = []
         for s in self.lanes_phys_serdes:
@@ -1308,64 +1268,52 @@ class USB3PHY(LiteXModule):
                 s.add_rx_skp_checker()
                 skp_odd.append(s.rx_skp_odd)
         if skp_odd:
-            L.comb += self.lanes_skp_odd.eq(x2 & ltssm.u0 & Reduce("OR", skp_odd))
+            L.comb += self.lanes_skp_odd.eq(x2 & lt.u0 & Reduce("OR", skp_odd))
             realign += [self.lanes_skp_odd & self.add_lanes_level(self.lanes_skp_recovery, "skp_recovery")]
         L.comb += lanes_realign.eq(Reduce("OR", realign) if realign else 0)
-        # A lane shifted by 2 Symbols at the end of a TS burst (two Acorn Minis: the last TS2 of a
-        # lane starting with 2 COM Symbols instead of 4, one 16-bit transceiver word lost): the
+        # A lane shifted by 2 Symbols at the end of a TS burst (one 16-bit transceiver word lost by
+        # a lane, two Acorn Minis: its last TS2 starting with 2 COM Symbols instead of 4): the
         # deskew sees a single head mismatch, tolerated at the end of an Ordered Sets stream, and
-        # stays aligned with the lane 2 Symbols off (every destriped word corrupted in U0). After
-        # the lane word aligner, the 4 COM Symbols of a TS1/TS2 are one word: a word with COM
-        # Symbols and other Symbols (not COM nor a substituted decode error) is a lane shifted
-        # (or realigned) since the pairing: the deskew is cleared (Recovery in U0). Only when the
-        # deskewed lanes words disagree (COM/decode error Symbols positions): both lanes shifted the
-        # same way are still paired (t6 on two Acorn Minis: the first COM Symbols of an Ordered Set
-        # received as decode errors on both lanes, the word aligners then moved to the first intact
-        # COM, before RXWordAligner kept the alignment on them: a deskew clear and a Recovery on
-        # nearly every TS burst).
-        self.lanes_com_recovery = Signal(reset=1) # i: Deskew cleared on a partial COM word (debug).
-        self.lanes_com_partial  = Signal(2)       # o: Partial COM word per lane (any state).
+        # stays aligned with the lane 2 Symbols off (every destriped word corrupted in U0, nothing
+        # else detects it: no COM Symbols in U0). After the lane word aligner, the 4 COM Symbols of
+        # a TS1/TS2 are one word: a deskewed word starting with COM Symbols then other Symbols (not
+        # COM nor a substituted decode error) on one lane only (the deskewed lanes words disagree)
+        # is a lane shifted since the pairing: the deskew is cleared (Recovery in U0, re-acquired on
+        # its TS1). Words with a single COM Symbol (TSEQ) are not counted.
         self.lanes_com_slip     = Signal()        # o: Partial COM word, lanes deskewed and disagreeing (x2).
-        # A lane that lost Symbols at the start of a TS1/TS2 keeps its word alignment (the remaining
-        # COM Symbols start on it) and receives a word starting with 2-3 COM Symbols then other
-        # Symbols. Not counted: words with a single COM Symbol (TSEQ: one COM per 32 Symbols, 65536
-        # TSEQ in Polling.RxEQ: t7 on two Acorn Minis, a deskew left aligned from before the Polling
-        # counted each TSEQ), words ending with COM Symbols (the first COM Symbols received with
-        # errors as other Symbols, the word alignment kept by RXWordAligner: no lane shifted).
-        def com_masks(d):
-            com  = Signal(4)
-            sub  = Signal(4)
-            com_head = Signal()
+        self.lanes_com_recovery = Signal(reset=1) # i: Deskew cleared on a partial COM word (debug, fork).
+        self.lanes_com_partial  = Signal(2)       # o: Partial COM word per lane before the deskew (debug, fork).
+        for lane in range(2):
+            d   = deskew.sinks[lane]
+            com = Signal(4)
+            sub = Signal(4)
             L.comb += [
                 com.eq(Cat(*[d.ctrl[i] & (d.data[8*i:8*(i+1)] == COM.value) for i in range(4)])),
                 sub.eq(Cat(*[d.ctrl[i] & (d.data[8*i:8*(i+1)] == SUB.value) for i in range(4)])),
-                com_head.eq(com[0] & com[1]),
+                self.lanes_com_partial[lane].eq(d.valid & com[0] & com[1] & ((com | sub) != 0b1111)),
             ]
-            return com, sub, com_head
-        for lane in range(2):
-            com, sub, com_head = com_masks(deskew.sinks[lane])
-            L.comb += self.lanes_com_partial[lane].eq(deskew.sinks[lane].valid & com_head &
-                ((com | sub) != 0b1111))
         out_partial = Signal(2)
         out_mask    = [Signal(4) for _ in range(2)]
         for lane in range(2):
-            com, sub, com_head = com_masks(deskew.sources[lane])
+            d   = deskew.sources[lane]
+            com = Signal(4)
+            sub = Signal(4)
             L.comb += [
+                com.eq(Cat(*[d.ctrl[i] & (d.data[8*i:8*(i+1)] == COM.value) for i in range(4)])),
+                sub.eq(Cat(*[d.ctrl[i] & (d.data[8*i:8*(i+1)] == SUB.value) for i in range(4)])),
                 out_mask[lane].eq(com | sub),
-                out_partial[lane].eq(deskew.sources[lane].valid & com_head & ((com | sub) != 0b1111)),
+                out_partial[lane].eq(d.valid & com[0] & com[1] & ((com | sub) != 0b1111)),
             ]
-        # Registered (timing: deskew FIFO outputs -> COM masks compare -> deskew clear -> aligned,
-        # 10 levels, Tang Mega 138K Pro lanes clock t37): the clear one cycle later (the word is
-        # corrupted anyway, Recovery).
+        # Registered (timing: the deskew cleared one cycle later, the word is corrupted anyway).
         L.sync += self.lanes_com_slip.eq(x2 & deskew.aligned & (out_partial != 0) &
             (out_mask[0] != out_mask[1]))
-        self.lanes_idle_recovery    = Signal(reset=1) # i: Recovery on a lane idle (debug: 0 disables).
-        self.lanes_realign_recovery = Signal(reset=1) # i: Recovery on a lane realigned in U0 (debug).
         self.lanes_deskew_lost      = Signal()        # o: Deskew lost trigger (x2, not deskewed).
         self.lanes_idle             = Signal()        # o: Lane idle trigger (x2, lane idle for 10us).
         self.lanes_realign          = Signal()        # o: Lane realigned in U0 (x2).
+        # Debug inputs (fork, sys, seen by the lanes logic): Recovery triggers enables, deskew clear.
+        self.lanes_idle_recovery    = Signal(reset=1) # i: Recovery on a lane idle (0 disables).
+        self.lanes_realign_recovery = Signal(reset=1) # i: Recovery on a lane realigned in U0.
         self.lanes_deskew_clear     = Signal()        # i: Deskew cleared (debug/simulation: deskew lost).
-        # Debug inputs (sys) seen by the lanes logic.
         idle_recovery    = self.add_lanes_level(self.lanes_idle_recovery,    "idle_recovery")
         realign_recovery = self.add_lanes_level(self.lanes_realign_recovery, "realign_recovery")
         deskew_clear     = self.add_lanes_level(self.lanes_deskew_clear,     "deskew_clear")
@@ -1373,25 +1321,25 @@ class USB3PHY(LiteXModule):
         L.comb += [
             self.lanes_deskew_lost.eq(x2 & ~deskew.aligned),
             self.lanes_idle.eq(x2 & lanes_idle & idle_recovery),
-            self.lanes_realign.eq(x2 & ltssm.u0 & lanes_realign & realign_recovery),
+            self.lanes_realign.eq(x2 & lt.u0 & lanes_realign & realign_recovery),
             # Recovery on a deskew lost once the deskew search is armed (gap: Logical Idle received
             # in U0), the deskew re-acquired on the Recovery TS1. Not on the U0 entry: a partner still
             # in Recovery.Idle (idle handshake) would receive our TS1 instead of Idle Symbols and stay
             # there until tRecoveryIdleTimeout (2ms, eSS.Inactive), and a Recovery without a gap does
             # not re-arm the deskew (U0 entries/Recoveries loop: two Acorn Minis).
-            # Also at once on a COM word at a lane head (deskew lost): the partner sends Training
+            # Also at once on a COM word at a lane head (deskew lost, fork): the partner sends Training
             # Sequences (in Recovery), no gap would come to arm the search (a Host left in U0 while
             # the Device sends TS1, its lanes broken: until the Device Recovery timeouts).
-            ltssm.lanes_deskew_lost.eq((self.lanes_deskew_lost &
+            lt.lanes_deskew_lost.eq((self.lanes_deskew_lost &
                 (deskew.armed | deskew.heads[0] | deskew.heads[1])) | self.lanes_idle),
             deskew.clear.eq((lanes_idle & idle_recovery) | self.lanes_realign |
                 deskew_clear | (self.lanes_com_slip & com_recovery)),
         ]
-        # Last deskew pairing loss (debug, lanes clock, held until the next one): LaneDeskew lost
-        # reasons (bits 0-3: clear, overflow, second mismatch, marker vs plain data word) and the
-        # clear sources (bits 4-7: lane idle, lane realigned in U0, debug clear, COM slip).
+        # Last deskew pairing loss (debug, fork, lanes clock, held until the next one): LaneDeskew
+        # lost reasons (bits 0-3: clear, overflow, second mismatch, marker vs plain data word) and
+        # the clear sources (bits 4-7: lane idle, lane realigned in U0, debug clear, COM slip).
         self.lanes_deskew_loss = Signal(8) # o
-        # Deskew inputs seen since the last clear (debug, lanes clock, sticky): per lane marker
+        # Deskew inputs seen since the last clear (debug, fork, lanes clock, sticky): per lane marker
         # words (0-1), error words (2-3), partial COM words (4-5), gap reached (6-7), search armed
         # (8), FIFO overflow (9), aligned (10). lanes_deskew_seen_clear: pulse (lanes clock).
         self.lanes_deskew_seen       = Signal(11) # o
@@ -1416,7 +1364,7 @@ class USB3PHY(LiteXModule):
 
         # RX: Gen 1x1 (Lane 0) ---------------------------------------------------------------------
         # Framing alignment of the Lane 0 words (as USB3PIPE in Gen 1x1, words shifted by the SKP
-        # Ordered Sets removal), output gated by rx_ready, and kept until U0 (rx_keep) from the
+        # Ordered Sets removal), output gated by rx_ready, and kept until U0 (rx_keep, fork) from the
         # partner's first Logical Idle word in the Idle handshake states, as at Gen 1x2: after a Hot
         # Reset the partner can enter U0 first and send its Advertisement at once (LGOOD_n and
         # LCRD_A-D: the first ones dropped, a Link Layer Recovery on the out of order LCRD/LGOOD or
@@ -1431,12 +1379,12 @@ class USB3PHY(LiteXModule):
         L.sync += [
             rx_idle_x1.eq(framing_aligner.source.valid & (framing_aligner.source.data == 0) &
                 (framing_aligner.source.ctrl == 0)),
-            If(~ltssm.rx_keep,
+            If(~lt.rx_keep,
                 rx_keep_open_x1.eq(0)
             ).Elif(rx_idle_x1,
                 rx_keep_open_x1.eq(1)
             ),
-            rx_pass_x1.eq(ltssm.rx_ready | (ltssm.rx_keep & rx_keep_open_x1)),
+            rx_pass_x1.eq(lt.rx_ready | (lt.rx_keep & rx_keep_open_x1)),
         ]
         L.comb += [
             If(x2,
@@ -1458,8 +1406,8 @@ class USB3PHYX1Link(LiteXModule):
     sink/source: 32-bit/4-bit link words of sink_x1/source_x1 (endianness swapped with
     with_endianness_swap, as USB3PHY(lanes=1) by default), the status/Link-Layer control signals are
     the ones of the USB3PHY (same Signal objects). Only valid when Gen 1x1 is negotiated (x2 = 0):
-    build the USB3PHY with x2_capable=False for a Gen 1 Link Layer (no SuperSpeedPlus Link Layer on
-    the x2 datapath yet, doc/gen2-x2-roadmap.md).
+    build the USB3PHY with x2_capable=False for a Gen 1 Link Layer (USB3PHYX2Link: a SuperSpeedPlus
+    Link Layer, Gen 1x2 or Gen 1x1 as negotiated).
     """
     def __init__(self, phy, with_endianness_swap=True):
         assert len(phy.pipes) == 2
@@ -1516,25 +1464,27 @@ class USB3PHYX2Link(LiteXModule):
     The status/Link-Layer control signals are the ones of the USB3PHY (same Signal objects).
     tx_symbol_shift (test only): Gen 1x2 TX packets delayed by 1-7 symbols (LaneTXSymbolShift).
 
-    cd (USB3PHY lanes=2 with pipe_cd, its lanes clock domain): the TX packer/packets buffers and the RX
-    packet aligner in cd, the Link Layer in sys (ex: half the lanes frequency, Tang Mega 138K Pro):
-    words pairs through AsyncFIFOs. TX: Gen 1x1 words also stored and forwarded by packets (no
-    Logical Idle inside a packet from the slower Link Layer). RX: rx_buffer_depth pairs (AsyncFIFO),
-    rx_throttle from a quarter of it (the Link Layer then holds its Rx Header Buffer Credits: bounded
-    backlog of the partner's outstanding Header Packets/DPPs, received faster than read).
+    With a USB3PHY(lanes=2) in pipe_cd (its lanes logic in that clock domain), the TX packer/packets
+    buffers and the RX packet aligner run in pipe_cd and the Link Layer in sys (ex: half the lanes
+    frequency), the words pairs crossing through AsyncFIFOs. TX: the Gen 1x1 words are also stored
+    and forwarded by packets (no Logical Idle inside a packet from the slower Link Layer). RX:
+    rx_buffer_depth pairs (AsyncFIFO, no back-pressure on the lanes: a full FIFO drops, rx_drop),
+    rx_throttle from a quarter of it (the Link Layer then holds its Rx Header Buffer credits: bounded
+    backlog of the partner's packets, received faster than read).
     """
     def __init__(self, phy, with_endianness_swap=True, rx_buffer_depth=64, tx_buffer_depth=256,
         tx_symbol_shift=0, cd=None):
         assert len(phy.pipes) == 2
-        if cd is not None:
-            assert tx_symbol_shift == 0
-            self._init_cdc(phy, with_endianness_swap, rx_buffer_depth, tx_buffer_depth, cd)
+        assert cd in [None, phy.pipe_cd], "USB3PHYX2Link: cd is the PHY pipe_cd (fork alias)."
+        if phy.pipe_cd is not None:
+            assert tx_symbol_shift == 0, "USB3PHYX2Link: tx_symbol_shift without pipe_cd only."
+            self.add_pipe_cd(phy, with_endianness_swap, rx_buffer_depth, tx_buffer_depth)
             return
         object.__setattr__(self, "phy", phy) # Reference only (not a submodule).
         self.link_words     = 2
         self.ssp_lane_speed = 5      # Lane speed (Gbps, SuperSpeedPlus USB Device Capability).
-        self.sink           = sink   = stream.Endpoint(link_pairs_layout())
-        self.source         = source = stream.Endpoint(link_pairs_layout())
+        self.sink           = sink   = stream.Endpoint(gen2_link_layout())
+        self.source         = source = stream.Endpoint(gen2_link_layout())
         self.rx_overflow    = Signal() # o: RX buffer/packet aligner overflow (sticky).
         self.rx_drop        = Signal() # o: RX buffer entry dropped (full buffer, pulse).
 
@@ -1543,8 +1493,8 @@ class USB3PHYX2Link(LiteXModule):
         x2 = phy.x2
 
         # Endianness (per word) --------------------------------------------------------------------
-        tx = stream.Endpoint(link_pairs_layout())
-        rx = stream.Endpoint(link_pairs_layout())
+        tx = stream.Endpoint(gen2_link_layout())
+        rx = stream.Endpoint(gen2_link_layout())
         if with_endianness_swap:
             self.tx_swap = EndiannessSwap(sink, tx, word_bytes=4)
             self.rx_swap = EndiannessSwap(rx, source, word_bytes=4)
@@ -1585,8 +1535,13 @@ class USB3PHYX2Link(LiteXModule):
             self.comb += tx_buffer.source.connect(phy.sink)
 
         # RX ---------------------------------------------------------------------------------------
-        self.rx_aligner = rx_aligner = LaneRXAligner()
-        self.rx_buffer  = rx_buffer  = stream.SyncFIFO(link_pairs_layout(), rx_buffer_depth, buffered=True)
+        # Out of U0 (PHY not RX ready, no words), the aligner is reset: its parser state is kept
+        # when the words stop in a packet (U0 exit), the first packet after the U0 re-entry would
+        # be lost.
+        self.rx_aligner = rx_aligner = ResetInserter()(LaneRXAligner())
+        # Not reset while the RX words are kept before U0 (rx_keep, fork).
+        self.comb += rx_aligner.reset.eq(~phy.rx_ready & ~phy.ltssm.rx_keep)
+        self.rx_buffer  = rx_buffer  = stream.SyncFIFO(gen2_link_layout(), rx_buffer_depth, buffered=True)
         self.rx_pairs   = rx_pairs   = WordsToPairs()
         self.comb += [
             phy.source.connect(rx_aligner.sink),
@@ -1617,43 +1572,43 @@ class USB3PHYX2Link(LiteXModule):
         self.rx_throttle    = Constant(0, 1)
         self.rx_t2_credits  = 4
 
-    def _init_cdc(self, phy, with_endianness_swap, rx_depth, tx_buffer_depth, cd):
+    def add_pipe_cd(self, phy, with_endianness_swap, rx_depth, tx_buffer_depth):
+        cd = phy.pipe_cd
         object.__setattr__(self, "phy", phy) # Reference only (not a submodule).
         self.link_words     = 2
         self.ssp_lane_speed = 5
-        self.sink           = sink   = stream.Endpoint(link_pairs_layout())
-        self.source         = source = stream.Endpoint(link_pairs_layout())
+        self.sink           = sink   = stream.Endpoint(gen2_link_layout())
+        self.source         = source = stream.Endpoint(gen2_link_layout())
         self.rx_overflow    = Signal() # o (sys): RX FIFO/packet aligner overflow (sticky).
-        self.rx_drop        = Signal() # o (sys): RX entry dropped (pulse).
+        self.rx_drop        = Signal() # o (sys): RX entry dropped (full FIFO, pulse).
 
         # # #
 
         R       = ClockDomainsRenamer(cd)
         sync_cd = getattr(self.sync, cd)
-
-        # Lanes clock domain status.
-        x2       = Signal()
-        tx_ready = Signal()
-        self.specials += [MultiReg(phy.x2, x2, cd), MultiReg(phy.tx_ready, tx_ready, cd)]
+        # Status seen by the lanes logic (pipe_cd).
+        x2       = phy.lanes_x2
+        tx_ready = phy.lanes_lt.tx_ready
+        rx_ready = phy.lanes_lt.rx_ready | phy.lanes_lt.rx_keep # RX words kept before U0 (fork).
 
         # Endianness (per word, sys) ---------------------------------------------------------------
-        tx = stream.Endpoint(link_pairs_layout())
-        rx = stream.Endpoint(link_pairs_layout())
+        tx = stream.Endpoint(gen2_link_layout())
+        rx = stream.Endpoint(gen2_link_layout())
         if with_endianness_swap:
             self.tx_swap = EndiannessSwap(sink, tx, word_bytes=4)
             self.rx_swap = EndiannessSwap(rx, source, word_bytes=4)
         else:
             self.comb += [sink.connect(tx), rx.connect(source)]
 
-        # TX: sys -> cd ----------------------------------------------------------------------------
-        # Out of U0 (not tx_ready in cd), the words are dropped (FIFO drained, packer reset, buffered
-        # packets dropped: no stale words at the next U0 entry, as without cd).
+        # TX: sys -> pipe_cd -----------------------------------------------------------------------
+        # Out of U0 (not TX ready), the words are dropped (FIFO drained, packer reset, buffered
+        # packets dropped: no stale words at the next U0 entry, as without pipe_cd).
         self.tx_cdc = tx_cdc = ClockDomainsRenamer({"write": "sys", "read": cd})(
-            stream.AsyncFIFO(link_pairs_layout(), 32, buffered=True))
-        self.tx_packer = tx_packer = R(ResetInserter()(LaneTXPacker()))
-        self.tx_buffer = tx_buffer = R(PacketsBuffer(link_layout(), depth=tx_buffer_depth))
-        self.tx_x1_buffer = tx_x1_buffer = R(PacketsBuffer(link_pairs_layout(), depth=tx_buffer_depth))
-        self.tx_words  = tx_words  = R(PairsToWords())
+            stream.AsyncFIFO(gen2_link_layout(), 32, buffered=True))
+        self.tx_packer    = tx_packer    = R(ResetInserter()(LaneTXPacker()))
+        self.tx_buffer    = tx_buffer    = R(PacketsBuffer(link_layout(), depth=tx_buffer_depth))
+        self.tx_x1_buffer = tx_x1_buffer = R(PacketsBuffer(gen2_link_layout(), depth=tx_buffer_depth))
+        self.tx_words     = tx_words     = R(PairsToWords())
         drop = Signal()
         sync_cd += drop.eq(~tx_ready) # Registered (fanout).
         self.comb += [
@@ -1671,10 +1626,11 @@ class USB3PHYX2Link(LiteXModule):
             tx_packer.source.connect(tx_buffer.sink),
             tx_x1_buffer.source.connect(tx_words.sink),
         ]
-        # Registered outputs (timing: packets buffers selection -> lanes TX/SerDes TX registers,
-        # Tang Mega 138K Pro t29), emptied out of U0.
-        self.tx_out    = tx_out    = R(ResetInserter()(stream.Buffer(link_layout(), pipe_valid=True, pipe_ready=True)))
-        self.tx_x1_out = tx_x1_out = R(ResetInserter()(stream.Buffer([("data", 32), ("ctrl", 4)], pipe_valid=True, pipe_ready=True)))
+        # Registered outputs (timing: packets buffers selection -> lanes TX), emptied out of U0.
+        self.tx_out    = tx_out    = R(ResetInserter()(stream.Buffer(link_layout(),
+            pipe_valid=True, pipe_ready=True)))
+        self.tx_x1_out = tx_x1_out = R(ResetInserter()(stream.Buffer(lane_layout(),
+            pipe_valid=True, pipe_ready=True)))
         self.comb += [
             tx_out.reset.eq(drop),
             tx_x1_out.reset.eq(drop),
@@ -1684,18 +1640,19 @@ class USB3PHYX2Link(LiteXModule):
             tx_x1_out.source.connect(phy.sink_x1),
         ]
 
-        # RX: cd -> sys ----------------------------------------------------------------------------
+        # RX: pipe_cd -> sys -----------------------------------------------------------------------
         # Gen 1x1 RX words: Logical Idle dropped and the packets words packed in full pairs (the Link
-        # Layer consumes one word per cycle outside of the DPP data at half the frequency), as
-        # LinkWordsCDC.
-        self.rx_aligner = rx_aligner = R(LaneRXAligner())
-        self.rx_x1_pipe = rx_x1_pipe = R(stream.Buffer([("data", 32), ("ctrl", 4)]))
+        # Layer consumes one word per cycle outside of the DPP data at the lower frequency), as
+        # LinkWordsCDC. The aligner is reset out of U0 (as without pipe_cd).
+        self.rx_aligner = rx_aligner = R(ResetInserter()(LaneRXAligner()))
+        self.rx_x1_pipe = rx_x1_pipe = R(stream.Buffer(lane_layout()))
         self.rx_x1_idle = rx_x1_idle = R(LogicalIdleFilter())
         self.rx_pairs   = rx_pairs   = R(WordsPacker())
         self.rx_cdc     = rx_cdc     = ClockDomainsRenamer({"write": cd, "read": "sys"})(
-            stream.AsyncFIFO(link_pairs_layout(), rx_depth, buffered=True))
-        rx_in = stream.Endpoint(link_pairs_layout())
+            stream.AsyncFIFO(gen2_link_layout(), rx_depth, buffered=True))
+        rx_in = stream.Endpoint(gen2_link_layout())
         self.comb += [
+            rx_aligner.reset.eq(~rx_ready),
             phy.source.connect(rx_aligner.sink),
             phy.source_x1.connect(rx_x1_pipe.sink),
             rx_x1_pipe.source.connect(rx_x1_idle.sink),
@@ -1705,14 +1662,13 @@ class USB3PHYX2Link(LiteXModule):
             ).Else(
                 rx_pairs.source.connect(rx_in),
             ),
-            # No back-pressure (timing: the FIFO ready not through the aligner/lanes datapath; words
-            # received at the line rate): dropped (counted) when the FIFO is full.
+            # No back-pressure (words received at the line rate): dropped (counted) when the FIFO is
+            # full.
             rx_in.ready.eq(1),
             rx_cdc.source.connect(rx),
         ]
-        # Registered FIFO input (timing: aligner output -> FIFO write Gray counter, Tang Mega 138K
-        # Pro lanes clock t34).
-        rx_reg = stream.Endpoint(link_pairs_layout())
+        # Registered FIFO input (timing: aligner output -> FIFO write counter).
+        rx_reg = stream.Endpoint(gen2_link_layout())
         sync_cd += [
             rx_reg.valid.eq(rx_in.valid),
             If(rx_in.valid,
@@ -1726,8 +1682,7 @@ class USB3PHYX2Link(LiteXModule):
         overflow_cd = Signal()
         self.comb += drop_cd.eq(rx_reg.valid & ~rx_cdc.sink.ready)
         sync_cd += If(drop_cd | rx_aligner.overflow, overflow_cd.eq(1))
-        drop_ps = PulseSynchronizer(cd, "sys")
-        self.submodules += drop_ps
+        self.rx_drop_ps = drop_ps = PulseSynchronizer(cd, "sys")
         self.comb += [drop_ps.i.eq(drop_cd), self.rx_drop.eq(drop_ps.o)]
         self.specials += MultiReg(overflow_cd, self.rx_overflow)
 
@@ -1761,9 +1716,9 @@ class USB3PHYX2Link(LiteXModule):
         self.ltssm_states = phy.ltssm_states
 
         # Link interface (USB3PHY_LINK_INTERFACE).
-        self.with_u1u2      = phy.with_u1u2
-        self.ssp_capable    = True
-        self.gen2_active    = phy.x2
-        self.source_lc      = None
-        self.rx_throttle    = throttle
-        self.rx_t2_credits  = 4
+        self.with_u1u2     = phy.with_u1u2
+        self.ssp_capable   = True
+        self.gen2_active   = phy.x2
+        self.source_lc     = None
+        self.rx_throttle   = throttle
+        self.rx_t2_credits = 4
