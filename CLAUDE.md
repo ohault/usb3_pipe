@@ -433,6 +433,15 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   entries in 5s, max 7262) until the scripted host's first Hot Reset (~3s), all loads in U0 at 5s; t64/t65 used Host
   A (08b3e59). Fork head sims `host_script_idle*` pass. t67 (sent): Host A vs H alternating, Device DL, counters at
   1/3/5s before any script, histories of the cycle, dead-load captures.
+  t67 results (40 loads, Device DL): cycling follows the Host build: Host's own >100 U0 entries at 5s A 3/20 vs H
+  16/20 (p 8.8e-5; the Device counts are confounded by the load order: Device trains first against the previous Host);
+  both boards leave U0 together every 12-13us (Device `directed`/`pending_hp`, Host on ts1) until the scripted host's
+  idle-init Hot Reset at 10.002/20.008ms (idle_delay, longer on 6 H loads: 73-104ms); H reaches U0 in 3-6ms and
+  completes its Recoveries, A late (35-126ms); cycling also between runs on 9/20 H loads (test run done left on a
+  Recovery); runs 100/100 both; dead loads 0/40 (B0 gateware Device 0/132). Fix f0da663 (scripted host only): idle
+  run at the first U0 entry after a Polling.Idle (no Hot Reset/idle_delay), test run done kept through Recoveries;
+  `test_idle_init_after_training`, `test_core_x2_host_script_idle*` (run Hot Reset only), 38 X2 sims, fast suite 7
+  known. t68 (sent): H vs H2 (f0da663) alternating, Device DL.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
