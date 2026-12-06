@@ -789,6 +789,15 @@ Hardware (t80, 157f77a Host + Device): loops 0/40 during the Gen 1x1 step and 0/
 (same procedure before: 6/60 iterations with a loop, p 0.04), 440/440 runs; regression 400/400 runs on 20 loads, Gen
 1x1 60/60 + 80/80.
 
+### Acorn + Tang Mega 138K Pro after the fixes (t82, 2026-12-06)
+
+Fork head d962b5d (descrambler fix, scripted host fixes, phy/lanes convergence), one Acorn Mini (FTDI 1-2) and the Tang
+dock cabled straight (SFP-0/SFP0, SFP-1/SFP1), dock MS5351 PLLs programmed (not saved). Tang builds met (Device Core p3
+lanes 125.010MHz, lean scripted Host p2 125.001MHz). Acorn Host <-> Tang Device Core: **400/400 runs on 20 loads**,
+0 Tang `pending_hp`, 0 deskew losses on either side, Gen 1x1 60/60, Warm Reset returns 0.51-0.68s, Tang reload under
+an enabled Host 3/3 clean. Tang Host <-> Acorn Device: **200/200 runs on 10 loads**, one Hot Reset per run, Gen 1x1
+40/40. PRBS: 5 loads x 30s, 0 errors, 606/592 MB/s.
+
 ### Looping loads: Host Lane 1 loses 2 COM Symbols at the end of the TS2 burst (2026-11-14)
 
 Host LiteScope capture (`--with-analyzer --analyzer-group realign`, built at `99ba623`, timing met:

@@ -567,6 +567,11 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   Acorn SFP-0 <-> Tang SFP0, SFP-1 <-> SFP1; which Acorn not said: NUC identifies it). t82 (sent): TD/TH Tang Device
   Core/lean scripted Host builds at fork head (descrambler fix), A = Acorn Host <-> Tang Device 20x20 + Gen 1x1/Warm
   Reset/reload, B = Tang Host <-> Acorn Device 10x20, C = PRBS 5 loads; reports ~/usb3_pipe/build/hw_runs/mixed_t82/.
+  t82 results (d962b5d): cabled Acorn = FTDI 1-2; dock MS5351 both chips programmed (t16i commands, not saved); TD p3
+  lanes 125.010MHz, TH p2 125.001MHz, Tang PRBS p3, all met. **A Acorn Host <-> Tang Device Core 400/400** (median
+  46.8ms), 0 Tang pending_hp, 0 deskew losses (t49-t52: mid TS burst losses), Gen 1x1 60/60, Warm Reset returns
+  0.51-0.68s, Tang reload under enabled Host 3/3 clean; **B Tang Host <-> Acorn Device 200/200** (20 resets/20 runs,
+  0 pending_hp; 86ms runs = Tang JTAG polling), Gen 1x1 40/40; **C PRBS 5 loads x 30s 0 errors** (606/592 MB/s).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
