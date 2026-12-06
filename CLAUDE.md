@@ -515,6 +515,13 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   the next readout; 8 diagnostic reloads 0 repro (2/8 after a Gen 1x1 step, 0/16 otherwise). The NUC session's
   send_message back is refused (as before): read its log. t76 (sent): targeted repro (Gen 1x1 step then Device-only
   reload, histories frozen, control without the step).
+  t76 results: reproduced 2/8 after the Gen 1x1 step vs 0/8 control (with t75: 4/16 vs 0/28, p 0.013), runs 100/100;
+  the loop is the HOST: Recovery.Idle -> Active -> Configuration -> Idle every ~14.7us, never U0 (Device U0 then
+  pending_hp after 12us, 964 lanes_deskew_lost exits), no Hot Reset request (script disabled, registers unchanged);
+  iteration 5 ~1s until a Host Warm Reset (port reset policy, 0.5s without U0: likely, not read), iteration 7 back in
+  ~10ms. Suspect: after the x2 toggle the Host misses its Recovery.Idle -> U0 condition (lanes/deskew state). Next:
+  Host deskew/realign counters at 1s or Host LiteScope on Recovery.Idle after Gen 1x1 step + Device reload.
+  Reports ~/usb3_pipe/build/hw_runs/fork_x2/t75/, t76/ on the NUC.
   NUC disk cleanup requested by the user (2026-12-06), sent to hamming after t76: old ~/usb3_pipe_t* worktrees (keep
   t75), old build outputs (keep build/hw_runs reports and the t75 bitstreams), t58-t70 VCDs, Vivado temp files.
 - Next: the Device Core build
