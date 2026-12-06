@@ -515,6 +515,8 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   the next readout; 8 diagnostic reloads 0 repro (2/8 after a Gen 1x1 step, 0/16 otherwise). The NUC session's
   send_message back is refused (as before): read its log. t76 (sent): targeted repro (Gen 1x1 step then Device-only
   reload, histories frozen, control without the step).
+  NUC disk cleanup requested by the user (2026-12-06), sent to hamming after t76: old ~/usb3_pipe_t* worktrees (keep
+  t75), old build outputs (keep build/hw_runs reports and the t75 bitstreams), t58-t70 VCDs, Vivado temp files.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
