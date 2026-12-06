@@ -548,7 +548,8 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   alignment NEVER moved (t78 misread): the DESCRAMBLER (LFSR init after each COM, advanced on the K28.4) 2 Symbols off,
   no COM in U0. 692203f reverted (269ba24). Fix: Descrambler `com_errors` (Scrambler option): K28.4 continuing a COM
   run (up to 4) taken as COM (`test_descrambler_com_run_errors`, fails without); scrambling.py identical upstream
-  (Gen 1x1 too): upstream PR candidate after hardware. 39 X2 + 13 other phy sims, fast suite 7 known. t80: hardware.
+  (Gen 1x1 too): upstream PR candidate after hardware. 39 X2 + 13 other phy sims, fast suite 7 known. t80 (sent):
+  H7/D7 at 157f77a, A = 40 iterations both loop kinds, B = regression 20x20, C = Gen 1x1 4 loads x 20.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
