@@ -524,6 +524,9 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   Reports ~/usb3_pipe/build/hw_runs/fork_x2/t75/, t76/ on the NUC.
   NUC disk cleanup requested by the user (2026-12-06), sent to hamming after t76: old ~/usb3_pipe_t* worktrees (keep
   t75), old build outputs (keep build/hw_runs reports and the t75 bitstreams), t58-t70 VCDs, Vivado temp files.
+  Done: 18G -> 70G free (16 scratch worktrees 3.1G, 371 build dirs + build/test 52.5G, t62-t70 VCDs, Vivado temp,
+  __pycache__). Left for the user: ~/usb3_pipe_upstream (1.8G, #173 worktree), ~/usb3_pipe_upstream_tang (215M,
+  detached 8ece28c, clean), build/hw_runs/mixed_t16 Sipeed Gowin demo outputs (~430M).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
