@@ -505,6 +505,9 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   docstring, 09; appendix B --host-warm-reset/--rx-reset-quiet). Scripted host upstream PR not prepared until Florent
   answers (~800+ lines: USB3HostScript/port reset/host_model ops/Host role add_usb3_lanes_link/usb3_lanes script/sim
   --host-script/tests/manual).
+  2026-12-06: NUC session now `ohault-nuc7i7dnhe-eager-hamming` (session_012xb5QV2N7VZBdKooXJFxGb; another NUC session
+  works on an unrelated qemu project). t75 (sent): final regression of the fork head 4135597 (Host + Device builds),
+  20 loads x 20 runs, Gen 1x1/x2-enable on 3, script left enabled + Device reload on 3.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
