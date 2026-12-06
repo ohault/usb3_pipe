@@ -767,6 +767,25 @@ detection also in a held done run. Hardware (t74, 10+10 loads): H4 10/10 endless
 Device reload (668k-807k Device U0 entries in 10s) vs **0/10** (p 1.1e-5); runs 100/100 each. Soak with
 the 43a3ab0 Host (t72): 1800/1800 runs on 60 loads, all quiet.
 
+### Host Recovery loop after a Gen 1x1 step: Lane 0 descrambler 2 Symbols off (2026-12-06)
+
+Fork head regression (t75, 4135597): 400/400 runs on 20 loads, 0 errors, Gen 1x1 60/60. On 2 loads the
+Device cycled ~34k times (U0, `pending_hp` 12us later) under the previous Host, both right after that
+Host's Gen 1x1 step (x2-disable, runs, x2-enable, check runs). Targeted repro (t76-t79: fresh loads, Gen
+1x1 step, Device-only reload): 7/92 with the step, 0/32 without; also 4 loops during the Gen 1x1 step
+itself, after the x2-enable retrain (2 lasted seconds: 3 check run timeouts in t79). The loop is the
+Host: Recovery.Idle -> Active -> Configuration -> Idle every ~14.7us, never U0, until its port reset Warm
+Reset (0.5s without U0). Host LiteScope (realign group, trigger on 6 Recovery.Idle -> Recovery.Active
+pairs, t78/t79, 3 captures): in every Recovery.Idle the deskew is aligned and no lane flag moves, Lane 1
+delivers the Logical Idle, Lane 0 random words. On the last TS2 before the Logical Idle the Lane 0 COM
+run arrives as COM COM K28.4 K28.4 (the TS2 body in place, the word alignment kept), the same in every
+cycle. The descrambler initializes its LFSR after each COM and advances it on every other Symbol: after
+COM COM, the two K28.4 advanced it, Lane 0 was descrambled 2 Symbols off and no COM comes in U0 to
+resynchronize it. (t78 first read this as a 2 Symbol word alignment move and 692203f restricted the
+`RXWordAligner` shifted lane correction; t79 showed the alignment was never moved: reverted.) Fix: the
+descrambler takes a K28.4 continuing a COM run (up to 4 Symbols) as a COM
+(`test_descrambler_com_run_errors`; the same descrambler on the Gen 1x1 path and upstream).
+
 ### Looping loads: Host Lane 1 loses 2 COM Symbols at the end of the TS2 burst (2026-11-14)
 
 Host LiteScope capture (`--with-analyzer --analyzer-group realign`, built at `99ba623`, timing met:

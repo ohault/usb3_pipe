@@ -542,6 +542,13 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   data Symbols around (~ctrl before the K28.4, after the COM run), `test_rx_word_aligner_keeps_alignment_on_com_run_end_errors`;
   39 X2 sims, fast suite 7 known. Upstream PR candidate (same rule in 29877a2). t79 (sent): H6 (realign analyzer)
   + D6 at 692203f, A = t78 procedure x40 (loop count), B = t75 regression 20x20, optional old Device + H6.
+  t79 results (H6 +0.133ns, D6 +0.128ns): fix INEFFECTIVE: loops 2/40 after the Device reload + 3/40 during the Gen 1x1
+  step itself (2 long: 3 check run timeouts, 437/440); B regression 400/400 (median 46.6ms), Gen 1x1 60/60; C (old
+  Device + H6) 110/110 no loop. 3 captures: last TS2 Lane 0 COM run = COM COM K28.4 K28.4 after a plain body, word
+  alignment NEVER moved (t78 misread): the DESCRAMBLER (LFSR init after each COM, advanced on the K28.4) 2 Symbols off,
+  no COM in U0. 692203f reverted (269ba24). Fix: Descrambler `com_errors` (Scrambler option): K28.4 continuing a COM
+  run (up to 4) taken as COM (`test_descrambler_com_run_errors`, fails without); scrambling.py identical upstream
+  (Gen 1x1 too): upstream PR candidate after hardware. 39 X2 + 13 other phy sims, fast suite 7 known. t80: hardware.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
