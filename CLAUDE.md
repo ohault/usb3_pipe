@@ -563,6 +563,10 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   driver artifact (debug client per poll -> `get_ltssm_states()` elaborates the LTSSM, slower with every call: 21ms ->
   148ms by the 400th; return time vs iteration rho 0.74-0.94), LTSSM histories: U0 within 5-24ms every retrain. Fix:
   `get_ltssm_states()` cached (lru_cache, a copy returned).
+  2026-12-06: bench changed by the user: one Acorn replaced by the Tang Mega 138K Pro Dock (Tang on another USB port,
+  Acorn SFP-0 <-> Tang SFP0, SFP-1 <-> SFP1; which Acorn not said: NUC identifies it). t82 (sent): TD/TH Tang Device
+  Core/lean scripted Host builds at fork head (descrambler fix), A = Acorn Host <-> Tang Device 20x20 + Gen 1x1/Warm
+  Reset/reload, B = Tang Host <-> Acorn Device 10x20, C = PRBS 5 loads; reports ~/usb3_pipe/build/hw_runs/mixed_t82/.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
