@@ -540,7 +540,8 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   shifted-lane correction (trail k K28.4 + lead 4-k COM) moved it 2 Symbols earlier, Lane 0 Logical Idle never
   descrambled (Lane 1 fine, deskew aligned, no lane flag). Fix (datapath.py, also upstream code): correction only with
   data Symbols around (~ctrl before the K28.4, after the COM run), `test_rx_word_aligner_keeps_alignment_on_com_run_end_errors`;
-  39 X2 sims, fast suite 7 known. Upstream PR candidate (same rule in 29877a2). t79: hardware check.
+  39 X2 sims, fast suite 7 known. Upstream PR candidate (same rule in 29877a2). t79 (sent): H6 (realign analyzer)
+  + D6 at 692203f, A = t78 procedure x40 (loop count), B = t75 regression 20x20, optional old Device + H6.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
