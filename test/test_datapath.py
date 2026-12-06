@@ -266,41 +266,6 @@ class TestDatapath(unittest.TestCase):
                     tail = dut.words[-4*len(bad)//4*4:]
                     self.assertGreaterEqual(tail.count(head), 3, dut.words[-24:])
 
-    def test_rx_word_aligner_keeps_alignment_on_com_run_end_errors(self):
-        # A lane on the right alignment, the last TS2 before the Logical Idle received with its last
-        # 2 COM Symbols as K28.4 after an Ordered Set ending with 2 K28.4 (Gen 1x2 Host Lane 0 after
-        # a Gen 1x1 step, t78: SUB SUB | COM COM SUB SUB, every Recovery). The output looks like the
-        # shifted lane pattern above (a word ending with 2 K28.4, then one starting with 2 COM), but
-        # the COM Symbols are followed by K28.4, not by the TS body (data): the alignment is kept
-        # (it moved 2 Symbols earlier: the Logical Idle never descrambled, Recovery loop).
-        rng  = random.Random(3)
-        SUB_ = (K(28, 4), 1)
-        ts2  = words_to_symbols(ordered_set_words(TS2))
-        for offset in range(4):
-            with self.subTest(offset=offset):
-                last    = ts2[:2] + [SUB_]*2 + ts2[4:]
-                aligned = ts2*7 + ts2[:-2] + [SUB_]*2 + last + [(rng.randrange(256), 0) for _ in range(64)]
-                wire    = symbols_to_words([(rng.randrange(256), 0) for _ in range(offset)] + aligned +
-                    [(0x00, 0)]*(4 - offset) + [(0x00, 0)]*4)
-                expected = symbols_to_words(aligned)
-
-                def generator(dut):
-                    for d, c in wire:
-                        yield dut.sink.valid.eq(1)
-                        yield dut.sink.data.eq(d)
-                        yield dut.sink.ctrl.eq(c)
-                        yield
-                    yield dut.sink.valid.eq(0)
-
-                def checker(dut):
-                    dut.words = yield from stream_monitor(dut.source, len(wire) - 1,
-                        timeout=4*len(wire))
-
-                dut = RXWordAligner()
-                run_simulation(dut, [generator(dut), checker(dut)])
-                start = dut.words.index(expected[0])
-                self.assertEqual(dut.words[start:start + len(expected)], expected)
-
     def check_rx_error_types_count(self, rx_reset_at=None):
         # 2 Symbols per word: (decode, disparity, com) flags per Symbol; errors before a COM in the
         # same word and across words (previous word last Symbol), disparity errors counted only

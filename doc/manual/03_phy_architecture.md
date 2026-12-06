@@ -370,11 +370,7 @@ would otherwise move to the first intact COM symbol, and stay there after the la
 also kept a wrong alignment: a lane shifted by one or two symbols, then ordered sets whose first
 COM symbols all arrive as K28.4, start their shortened COM runs on the shifted alignment (on the
 Tang Mega 138K Pro the deskew then never paired again until a retrain). A word ending with those
-K28.4 symbols, followed by a word starting with the other COM symbols, moves the alignment back,
-only with data symbols around them (the previous ordered set body before the K28.4 symbols, the TS
-body after the COM symbols). On the Acorn Mini, a last TS2 received as `.. .. K28.4 K28.4 | COM
-COM K28.4 K28.4` on the right alignment looked like that pattern: the lane moved two symbols
-earlier, never received the Logical Idle, and the Host looped through Recovery.
+K28.4 symbols, followed by a word starting with the other COM symbols, moves the alignment back.
 A lane that keeps decoding errors during the training (Polling and Recovery) is re-initialized,
 but not in U0: a Warm Reset LFPS received in U0 decodes as errors, and on the Artix-7 GTP each
 re-initialization left the lane without errors for a while, so the Warm Reset was never detected.
