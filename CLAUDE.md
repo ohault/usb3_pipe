@@ -550,6 +550,12 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   run (up to 4) taken as COM (`test_descrambler_com_run_errors`, fails without); scrambling.py identical upstream
   (Gen 1x1 too): upstream PR candidate after hardware. 39 X2 + 13 other phy sims, fast suite 7 known. t80 (sent):
   H7/D7 at 157f77a, A = 40 iterations both loop kinds, B = regression 20x20, C = Gen 1x1 4 loads x 20.
+  t80 results (H7 +0.187ns, D7 +0.090ns): **fix confirmed**: loops 0/40 during the step + 0/40 after the reload (t78/t79
+  same procedure 6/60 iterations, p 0.04), Part A runs 440/440; B regression 400/400 (median 46.9ms), Gen 1x1 60/60;
+  C Gen 1x1 path 80/80. Open: x2-disable/enable returns slower right after fresh loads with D6/D7 (median 0.81-0.82s,
+  11/40 > 1s) than with the t75 Device (0.34-0.47s, 1/10-1/20); B/C (after runs + idle) 0.23-0.39s: t81 (sent) A/B
+  t75 Device vs D7 alternating, 40 iterations, slow return histories. Upstream PR branch `descrambler-com-run-errors`
+  (worktree ../usb3_pipe_pr17, from upstream 29877a2): scrambling.py + test + 05 datapath, run ids removed.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in

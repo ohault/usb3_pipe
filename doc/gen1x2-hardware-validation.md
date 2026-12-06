@@ -785,6 +785,9 @@ resynchronize it. (t78 first read this as a 2 Symbol word alignment move and 692
 `RXWordAligner` shifted lane correction; t79 showed the alignment was never moved: reverted.) Fix: the
 descrambler takes a K28.4 continuing a COM run (up to 4 Symbols) as a COM
 (`test_descrambler_com_run_errors`; the same descrambler on the Gen 1x1 path and upstream).
+Hardware (t80, 157f77a Host + Device): loops 0/40 during the Gen 1x1 step and 0/40 after the Device reload
+(same procedure before: 6/60 iterations with a loop, p 0.04), 440/440 runs; regression 400/400 runs on 20 loads, Gen
+1x1 60/60 + 80/80.
 
 ### Looping loads: Host Lane 1 loses 2 COM Symbols at the end of the TS2 burst (2026-11-14)
 
