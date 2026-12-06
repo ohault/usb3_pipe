@@ -527,6 +527,9 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   Done: 18G -> 70G free (16 scratch worktrees 3.1G, 371 build dirs + build/test 52.5G, t62-t70 VCDs, Vivado temp,
   __pycache__). Left for the user: ~/usb3_pipe_upstream (1.8G, #173 worktree), ~/usb3_pipe_upstream_tang (215M,
   detached 8ece28c, clean), build/hw_runs/mixed_t16 Sipeed Gowin demo outputs (~430M).
+  t77 (sent): Host HL = t75 Host + `--with-analyzer --analyzer-group realign`, Device t75 bitstream; Gen 1x1 step,
+  Host analyzer armed on Recovery.Idle:Recovery.Active (--no-retrain) before the Device reload, Host status every 0.2s
+  during the loop; 4 iterations without the step as control.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
