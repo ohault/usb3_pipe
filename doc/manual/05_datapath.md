@@ -144,7 +144,9 @@ The stages are, in order:
    are often received with errors. A shortened COM run that ends where a 4-COM run on the current
    alignment would end therefore keeps the alignment, instead of moving it 1 or 2 symbols later. A
    word ending with K28.4, followed by a word starting with the remaining COM symbols, shows a
-   wrong alignment kept by that rule, and moves the alignment back.
+   wrong alignment kept by that rule, and moves the alignment back. The symbol before the K28.4
+   and the symbol after the COM symbols must be data symbols (ordered set bodies): a run whose last
+   COM symbols arrive as K28.4 on the right alignment does not move it.
 6. **Descrambler**: see [Gen 1 scrambling](#dp-scrambling).
 7. **Framing aligner**: a second word aligner, on the framing symbols SHP, SDP and SLC. In U0 no COM
    is received to realign the words. The partner aligns its packets on its own words, which

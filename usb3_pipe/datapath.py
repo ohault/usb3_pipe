@@ -180,7 +180,9 @@ class RXWordAligner(LiteXModule):
     (K28.4), the shortened COM runs start on the wrong alignment and keep it (output: a word ending
     with k K28.4, then a word starting with 4-k COM Symbols and other Symbols: a lane stays k Symbols
     off, with Gen 1x2 the lanes deskew never pairs again). That output pattern moves the alignment k Symbols earlier
-    (the K28.4 Symbols are the first COM Symbols of the run).
+    (the K28.4 Symbols are the first COM Symbols of the run). Only with data Symbols around (the
+    previous Ordered Set body before the K28.4 Symbols, the TS body after the COM Symbols): a run
+    with its last COM Symbols received as K28.4 on the right alignment is not moved.
     """
     def __init__(self, markers=(COM,), ordered_sets=None):
         if ordered_sets is None:
@@ -298,16 +300,20 @@ class RXWordAligner(LiteXModule):
             lead_r   = Signal(3)
             fix      = Signal()
             sym_is   = lambda i, v: out_ctrl[i] & (out_data[8*i:8*(i+1)] == v.value)
+            # The K28.4 Symbols after a data Symbol (the end of the previous Ordered Set body), the
+            # COM Symbols followed by a data Symbol (the TS body): COM Symbols followed by K28.4 are
+            # a run with its last COM Symbols received with errors on the right alignment (t78: SUB
+            # SUB | COM COM SUB SUB, the alignment moved 2 Symbols earlier on the last TS2).
             self.comb += [
                 out_ok.eq(source.valid & source.ready),
-                If(sym_is(3, SUB) & sym_is(2, SUB) & ~sym_is(1, SUB) & ~sym_is(1, COM),
+                If(sym_is(3, SUB) & sym_is(2, SUB) & ~out_ctrl[1],
                     trail.eq(2)
-                ).Elif(sym_is(3, SUB) & ~sym_is(2, SUB) & ~sym_is(2, COM),
+                ).Elif(sym_is(3, SUB) & ~out_ctrl[2],
                     trail.eq(1)
                 ),
-                If(sym_is(0, COM) & sym_is(1, COM) & sym_is(2, COM) & ~sym_is(3, COM),
+                If(sym_is(0, COM) & sym_is(1, COM) & sym_is(2, COM) & ~out_ctrl[3],
                     lead.eq(3)
-                ).Elif(sym_is(0, COM) & sym_is(1, COM) & ~sym_is(2, COM),
+                ).Elif(sym_is(0, COM) & sym_is(1, COM) & ~out_ctrl[2],
                     lead.eq(2)
                 ),
                 fix.eq((trail_rr != 0) & (lead_r + trail_rr == 4)),

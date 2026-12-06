@@ -767,6 +767,23 @@ detection also in a held done run. Hardware (t74, 10+10 loads): H4 10/10 endless
 Device reload (668k-807k Device U0 entries in 10s) vs **0/10** (p 1.1e-5); runs 100/100 each. Soak with
 the 43a3ab0 Host (t72): 1800/1800 runs on 60 loads, all quiet.
 
+### Host Recovery loop after a Gen 1x1 step: Lane 0 moved 2 Symbols by the word aligner (2026-12-06)
+
+Fork head regression (t75, 4135597): 400/400 runs on 20 loads, 0 errors, Gen 1x1 60/60. On 2 loads the
+Device cycled ~34k times (U0, `pending_hp` 12us later) under the previous Host, both right after that
+Host's Gen 1x1 step (x2-disable, runs, x2-enable, check runs). Targeted repro (t76-t78: fresh Host load,
+Gen 1x1 step, Device-only reload): 5/52 with the step, 0/32 without; the loop is the Host: Recovery.Idle
+-> Active -> Configuration -> Idle every ~14.7us, never U0, until its port reset Warm Reset (0.5s without
+U0). Host LiteScope (t78, realign group, trigger on 6 Recovery.Idle -> Recovery.Active pairs): in every
+Recovery.Idle the deskew is aligned and no lane flag moves, Lane 1 delivers the Logical Idle but Lane 0
+random words; at the end of the TS2 burst Lane 0 receives `.. .. K28.4 K28.4 | COM COM K28.4 K28.4` on
+the right alignment (pre-aligner `9c9cbcbc`), the same in every cycle, and its words after it are the TS2
+words rotated by 2 Symbols. That pattern is the one of the shifted lane correction of the
+`RXWordAligner` (a word ending with k K28.4, then one starting with 4-k COM: t43, Tang): the alignment
+moved 2 Symbols earlier on the last TS2, the Logical Idle never descrambled. Fix: the correction only
+with data Symbols around (the Ordered Set body before the K28.4, the TS body after the COM Symbols)
+(`test_rx_word_aligner_keeps_alignment_on_com_run_end_errors`; the t43 escape test unchanged).
+
 ### Looping loads: Host Lane 1 loses 2 COM Symbols at the end of the TS2 burst (2026-11-14)
 
 Host LiteScope capture (`--with-analyzer --analyzer-group realign`, built at `99ba623`, timing met:
