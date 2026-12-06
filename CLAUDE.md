@@ -558,6 +558,11 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   (worktree ../usb3_pipe_pr17, from upstream 29877a2, 39607c3 pushed): scrambling.py + test + 05 datapath, run ids
   removed; fast suite 7 known, 38 phy sims: upstream PR
   [enjoy-digital/usb3_pipe#217](https://github.com/enjoy-digital/usb3_pipe/pull/217) (opened by the user).
+  t81 results (A/B t75 Device vs D7 alternating, Host H7, 20+20): loops 0/20 + 0/20 each (fixed Host all: 0/80 + 0/80 vs
+  6/60 iterations before, p 0.005); runs 220/220 each; x2 returns identical (p 0.80-0.86): the slow returns = NUC
+  driver artifact (debug client per poll -> `get_ltssm_states()` elaborates the LTSSM, slower with every call: 21ms ->
+  148ms by the 400th; return time vs iteration rho 0.74-0.94), LTSSM histories: U0 within 5-24ms every retrain. Fix:
+  `get_ltssm_states()` cached (lru_cache, a copy returned).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in

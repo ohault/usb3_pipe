@@ -20,6 +20,7 @@ Current support: Xilinx 7-Series (Artix7 GTP / Kintex7 GTX), UltraScale+ (GTY).
 
 import os
 import re
+import functools
 import argparse
 from collections import namedtuple
 
@@ -123,11 +124,19 @@ def get_config(core_config):
 
 # LTSSM States -------------------------------------------------------------------------------------
 
-def get_ltssm_states():
-    """Return the LTSSM states encoding of the ltssm_state port ({state name: value})."""
+@functools.lru_cache(maxsize=None)
+def _ltssm_states():
     ltssm = USB3LTSSM(sys_clk_freq=125e6)
     ltssm.finalize()
-    return ltssm.fsm.encoding
+    return tuple(ltssm.fsm.encoding.items())
+
+def get_ltssm_states():
+    """Return the LTSSM states encoding of the ltssm_state port ({state name: value}).
+
+    The LTSSM is elaborated once per process (each elaboration also gets slower in a long-lived
+    process: a bench driver creating a debug client per register read slowed down to ~150ms per
+    call after a few hundred calls)."""
+    return dict(_ltssm_states())
 
 def get_ltssm_state_localparam(name, state):
     """Return the Verilog localparam name of an LTSSM state
