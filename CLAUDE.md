@@ -508,6 +508,13 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   2026-12-06: NUC session now `ohault-nuc7i7dnhe-eager-hamming` (session_012xb5QV2N7VZBdKooXJFxGb; another NUC session
   works on an unrelated qemu project). t75 (sent): final regression of the fork head 4135597 (Host + Device builds),
   20 loads x 20 runs, Gen 1x1/x2-enable on 3, script left enabled + Device reload on 3.
+  t75 results (Host +0.098ns, Device +0.295ns; gateware = 74469a0): **400/400 runs, 0 errors**, median 46.2ms max 77.0ms,
+  dead 0/20, start-up cycling 0/20, post-disable 0/20; Gen 1x1 60/60 (switch 0.27-0.35s, back to x2 0.22-0.34s); script
+  left enabled + Device reload 3/3 no cycling. Open: Device ~34k directed/pending_hp cycles under the PREVIOUS Host on
+  loads 1/12 (both previous Hosts had just done the Gen 1x1 step: x2-enable, check runs, script disabled), stopped by
+  the next readout; 8 diagnostic reloads 0 repro (2/8 after a Gen 1x1 step, 0/16 otherwise). The NUC session's
+  send_message back is refused (as before): read its log. t76 (sent): targeted repro (Gen 1x1 step then Device-only
+  reload, histories frozen, control without the step).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
