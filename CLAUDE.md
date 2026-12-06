@@ -530,6 +530,11 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   t77 (sent): Host HL = t75 Host + `--with-analyzer --analyzer-group realign`, Device t75 bitstream; Gen 1x1 step,
   Host analyzer armed on Recovery.Idle:Recovery.Active (--no-retrain) before the Device reload, Host status every 0.2s
   during the loop; 4 iterations without the step as control.
+  t77 results (HL +0.129ns): no repro 0/16 with the step, 0/4 without (pooled 4/16 vs 0/16, p 0.05), runs 188/188;
+  Host loaded ONCE (brief) vs fresh Host load before each step in t75/t76: likely why. The one trigger = two normal
+  Recoveries (Device pending_hp 12us after U0, then Hot Reset): good-reference Recovery.Idle = deskew aligned, Logical
+  Idle zero words on both lanes, x2 1, no lane flag. t78 (sent): fresh Host load per iteration, 6-pair loop-only
+  trigger, light 0.2s polling.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
