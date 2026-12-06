@@ -556,7 +556,8 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   11/40 > 1s) than with the t75 Device (0.34-0.47s, 1/10-1/20); B/C (after runs + idle) 0.23-0.39s: t81 (sent) A/B
   t75 Device vs D7 alternating, 40 iterations, slow return histories. Upstream PR branch `descrambler-com-run-errors`
   (worktree ../usb3_pipe_pr17, from upstream 29877a2, 39607c3 pushed): scrambling.py + test + 05 datapath, run ids
-  removed; fast suite 7 known, 38 phy sims; for the user to open (PR text given).
+  removed; fast suite 7 known, 38 phy sims: upstream PR
+  [enjoy-digital/usb3_pipe#217](https://github.com/enjoy-digital/usb3_pipe/pull/217) (opened by the user).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
