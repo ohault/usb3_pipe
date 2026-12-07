@@ -572,6 +572,9 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   46.8ms), 0 Tang pending_hp, 0 deskew losses (t49-t52: mid TS burst losses), Gen 1x1 60/60, Warm Reset returns
   0.51-0.68s, Tang reload under enabled Host 3/3 clean; **B Tang Host <-> Acorn Device 200/200** (20 resets/20 runs,
   0 pending_hp; 86ms runs = Tang JTAG polling), Gen 1x1 40/40; **C PRBS 5 loads x 30s 0 errors** (606/592 MB/s).
+  2026-12-07: #140 update posted by the user (t58-t82 results, #216/#217, all four pairings, SFP2USB request, scripted
+  host PR question for Florent: replaces the separately drafted question). Waiting on: #216/#217 merges, Florent's
+  answer, SFP2USB adapter/breakout.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
