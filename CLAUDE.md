@@ -575,6 +575,10 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   2026-12-07: #140 update posted by the user (t58-t82 results, #216/#217, all four pairings, SFP2USB request, scripted
   host PR question for Florent: replaces the separately drafted question). Waiting on: #216/#217 merges, Florent's
   answer, SFP2USB adapter/breakout.
+  2026-12-09: #216 and #217 merged by the maintainer (upstream e3a2aa0). Fork merge: scrambling.py/test_scrambling.py
+  taken from upstream (comments only differed), the #216 conflicts (usb3_lanes.py, sim.py, test_phy.py, manual 03/09/B)
+  kept on the fork side as rehearsed (content already ported); fast suite 7 known, 52 phy sims, manual check 0 errors.
+  Worktrees pr16/pr17 removed; remote branches gen1x2-warm-reset/descrambler-com-run-errors for the user to delete.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in

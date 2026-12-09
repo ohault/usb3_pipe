@@ -149,10 +149,10 @@ class Scrambler(LiteXModule):
 
     com_errors (RX): a K28.4 (decode error substitution) right after a COM, in a COM run of up to 4
     Symbols, is taken as a COM for the LFSR initialization: the last COM Symbols of a TS1/TS2
-    received with errors (Gen 1x2 Host Lane 0 on the Acorn Mini, t79: COM COM K28.4 K28.4 on the
-    last TS2) otherwise initialize the LFSR on the last intact COM and advance it on the K28.4
-    Symbols: the descrambler stays 1-3 Symbols off until the next COM, none in U0 (the Logical Idle
-    never descrambled, the partner left U0 on its PENDING_HP_TIMER, Recovery loop).
+    received with errors (seen on a Gen 1x2 Acorn Mini lane: COM COM K28.4 K28.4 on the last TS2)
+    otherwise initialize the LFSR on the last intact COM and advance it on the K28.4 Symbols: the
+    descrambler stays 1-3 Symbols off until the next COM, none in U0 (the Logical Idle never
+    descrambled, the partner left U0 on its PENDING_HP_TIMER, Recovery loop).
     """
     def __init__(self, reset=lfsr_after_ts(LFSR_SEED_LANE0), seed=LFSR_SEED_LANE0, with_skp=True,
         with_com=True, com_errors=False):

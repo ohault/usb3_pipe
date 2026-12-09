@@ -266,7 +266,7 @@ class TestScrambling(unittest.TestCase):
             run_simulation(dut, [generator(dut, lane), checker(dut)])
 
     def test_descrambler_com_run_errors(self):
-        # The last COM Symbols of a TS2 received as K28.4 (Gen 1x2 Host Lane 0, t79: COM COM K28.4
+        # The last COM Symbols of a TS2 received as K28.4 (Gen 1x2 Acorn Mini lane: COM COM K28.4
         # K28.4 on the last TS2 before the Logical Idle): the LFSR initialized at the end of the COM
         # run, the Logical Idle descrambles to zeros (it was 2 Symbols off, a Recovery loop). A
         # K28.4 after a full 4 COM run (a TS body Symbol received with an error) still advances it.
