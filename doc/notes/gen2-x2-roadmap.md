@@ -4,18 +4,21 @@
 (Gen 2x1 on UltraScale+ GTY: enumeration, Bulk transfers up to ~880MB/s, full duplex, see the
 [hardware milestones](#gen-2x1-hardware-milestones); on Gowin GW5AST-138B GTR12: in bring-up, [next
 steps](#next-steps)). **Gen 1x2** (2x5Gbps, experimental): PHY and SuperSpeedPlus Link
-Layer/Device Core done in simulation; on hardware between two LiteX Acorn Baseboard Minis (Artix7
-GTP, SFP DAC cables, one board in each role): PHY validated (PRBS at 610MB/s per direction without
-errors, lanes swap, single lane fallback, unplug/replug) and the Device Core with a scripted USB host
-in gateware (400/400 runs over 20 bitstream loads); not yet with a USB host (Type-C breakout, Gen 1x2
-host: [M1](#gen-1x2-hardware-milestones)). **Gen 2x2** (2x10Gbps): not started.
+Layer/Device Core done in simulation and upstream (PHY, Link interface, Acorn and Tang benches: #192-#217);
+on hardware board to board over two SFP DAC cables, one board in each role, between two LiteX Acorn
+Baseboard Minis (Artix7 GTP) and between an Acorn Mini and a Tang Mega 138K Pro (Gowin GTR12, both
+roles): PHY validated (PRBS at ~600MB/s per direction without errors, lanes swap, single lane
+fallback, Warm Reset, unplug/replug) and the Device Core with a scripted USB host in gateware (Acorn
+<-> Acorn 400/400 runs over 20 bitstream loads, Acorn host <-> Tang device 400/400, Tang host <->
+Acorn device 200/200); not yet with a USB host (Type-C breakout, Gen 1x2 host:
+[M1](#gen-1x2-hardware-milestones)). **Gen 2x2** (2x10Gbps): not started.
 
 Gen 1x2 status (experimental):
 
-| | Simulation (`sim.py --lanes 2`) | Hardware: two LiteX Acorn Baseboard Minis + Acorn CLE-215+ (Artix7 GTP), SFP DAC cables, one board in each role |
+| | Simulation (`sim.py --lanes 2`) | Hardware: LiteX Acorn Baseboard Mini + Acorn CLE-215+ (Artix7 GTP) and Tang Mega 138K Pro (Gowin GTR12), SFP DAC cables, one board in each role |
 |---|---|---|
-| PHY (`USB3PHY(lanes=2)`) | SuperSpeedPlus Polling (SCD/LBPM) with Gen 1x2 negotiated, lanes deskew/striping, per lane scramblers/polarity, lanes swap (plug orientation), single lane fallback, Hot Reset, Recovery | PRBS Link-Layer stand-ins: 610MB/s per direction without errors, retrains, lanes swap, unplug/replug, 20/20 bitstream loads; single lane fallback (Gen 1x1) |
-| Link Layer/Device Core | SuperSpeedPlus at Gen 1x2 (`USB3PHYX2Link`: 4-bit sequence numbers, Type 1/Type 2 credits, packets at any symbol position), SuperSpeed at Gen 1x1 | Scripted USB host in gateware on the other board (enumeration-like control transfers, Bulk loopback, data checked): 400/400 runs over 20 bitstream loads, no Link Layer Recovery/LBAD/retry |
+| PHY (`USB3PHY(lanes=2)`) | SuperSpeedPlus Polling (SCD/LBPM) with Gen 1x2 negotiated, lanes deskew/striping, per lane scramblers/polarity, lanes swap (plug orientation), single lane fallback, Hot Reset, Recovery | PRBS Link-Layer stand-ins: ~600MB/s per direction without errors (Acorn <-> Acorn, Acorn <-> Tang), retrains, lanes swap, unplug/replug, 20/20 bitstream loads; single lane fallback (Gen 1x1) and back to Gen 1x2 (Warm Reset) |
+| Link Layer/Device Core | SuperSpeedPlus at Gen 1x2 (`USB3PHYX2Link`: 4-bit sequence numbers, Type 1/Type 2 credits, packets at any symbol position), SuperSpeed at Gen 1x1 | Scripted USB host in gateware on the other board (link initialization, enumeration-like control transfers, Bulk loopback, data checked): Acorn <-> Acorn 400/400 runs over 20 bitstream loads (soak 1800/1800 over 60 loads), Acorn host <-> Tang device 400/400, Tang host <-> Acorn device 200/200, 0 errors |
 | With a USB host | | Not yet: SFP2USB adapter (Gen 1x1), dual SFP to USB-C breakout (in preparation) and a Gen 1x2 host |
 
 ```sh
@@ -335,14 +338,19 @@ breakout (two SFP cages, both SuperSpeed lane pairs routed to the USB-C connecto
 capable host.
 
 **M0: two-lane link between two boards** (done: PHY and Device Core with a scripted host validated
-on hardware, [the results](../gen1x2-hardware-validation.md#results-two-boards-2026-11-08)): the same
+on hardware, two Acorn Minis and Acorn Mini <-> Tang Mega 138K Pro in both roles,
+[the results](../gen1x2-hardware-validation.md#results-two-boards-2026-11-08)): the same
 tests as `sim.py --lanes 2 [--lanes-core]`, on hardware, without a USB host. Step by step procedure:
 [gen1x2-hardware-validation.md](../gen1x2-hardware-validation.md). Found on hardware and fixed (each
 reproduced in simulation first): all the Acorn Mini SFP RX polarities inverted (flipped at the end
 of Polling.Active), Recovery on a lanes deskew lost, a lane in electrical idle or a lane realigned
 in U0, the HotReset.Active exit (a Reset=0 TS2 burst sent before leaving: back to back Hot Resets
 skewed by the Recovery), the lanes deskew (a single COM mismatch at the end of an Ordered Sets stream
-tolerated, the U0 deskew lost Recovery after the Logical Idle gap), `LanesPacketAligner` timing.
+tolerated, the U0 deskew lost Recovery after the Logical Idle gap), `LanesPacketAligner` timing;
+later (upstream #199-#217): corrupted COM markers in the deskew, shortened TS COM runs in the word
+aligner, an odd SKP run in U0, the LTSSM controls resynchronized as one group in the split clock
+designs, the Warm Reset in U0 at Gen 1x1 (no lanes RX re-initialization in U0) and the descrambler on
+a COM run ending with K28.4 (a lane 2 Symbols off in U0, Recovery loop).
 `bench/acorn.py --lanes 2 --role host|device` builds `USB3PHY(lanes=2)` (Host or Device role) on
 SFP-0 (Lane 0, Configuration Lane) and SFP-1 (Lane 1), Lane 1 on the Lane 0 Quad PLL and TX clock
 (`A7USB3SerDes(pll=, tx_clk=)`: the lanes TX run in lockstep, as required by `USB3PHY(lanes=2)`), with
@@ -393,10 +401,10 @@ negotiated lanes in `/sys/bus/usb/devices/*/rx_lanes` and `tx_lanes`.
 2. Gen 1x2 on Artix7/Kintex7 with a Type-C breakout: PHY (`USB3PHY(lanes=2)`, single lane fallback,
    Configuration Lane detection) and SuperSpeedPlus Link Layer/Device Core at Gen 1x2
    (`--lanes-core`, any host packet placement: `LanesPacketAligner`) validated between two boards
-   ([M0](#gen-1x2-hardware-milestones)); remaining: a Gen 1x1 USB host (SFP2USB adapter or the
-   breakout), the dual SFP to USB-C breakout with a Gen 1x2 host (M1), Gen 1x2 throughput, Gen 1x1
-   between the two boards (Device out of Compliance on 18/20 loads: 2 loads still stuck after the
-   Host Warm Resets).
+   ([M0](#gen-1x2-hardware-milestones), Acorn <-> Acorn and Acorn <-> Tang); remaining: a Gen 1x1
+   USB host (SFP2USB adapter or the breakout), the dual SFP to USB-C breakout with a Gen 1x2 host
+   (M1), Gen 1x2 Link Layer throughput (PRBS only so far), the scripted host and the fork's Link
+   Layer robustness fixes upstream (RX words kept until U0, COM at a lane head in U0).
 3. Gen 2x2 (20Gbps) on UltraScale+ GTY: combination of both, 7 buffers.
 4. Gen 2x1 on Gowin GW5AST (Tang Mega 138K Pro, `bench/sipeed_tang_mega_138k_pro.py`, build flow
    and options in [Supported FPGAs and boards](../manual/09_boards.md)): Gen 1 is validated on

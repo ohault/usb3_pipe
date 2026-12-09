@@ -37,6 +37,13 @@ capable host through the dual SFP to USB-C breakout
 ([Gen 1x2 Device Core With a Gen 1x2 Host](#gen-1x2-device-core-with-a-gen-1x2-host-dual-sfp-to-usb-c-breakout)):
 it needs the breakout (in preparation) and such a host.
 
+**Status (2026-12-09)**: parts 1 and 2 done, on two Acorn Minis and on an Acorn Mini + Tang Mega 138K
+Pro (both roles); parts 3 and 4 wait for the SFP2USB adapter/breakout and a Gen 1x2 host. Latest
+regressions: [two Acorn Minis](#host-recovery-loop-after-a-gen-1x1-step-lane-0-descrambler-2-symbols-off-2026-12-06)
+(t80/t81), [Acorn + Tang](#acorn--tang-mega-138k-pro-after-the-fixes-t82-2026-12-06) (t82). The fixes
+found here are upstream (#199-#217); the scripted host and the Link Layer robustness fixes (RX words
+kept until U0, COM at a lane head in U0) are fork only.
+
 | Part | Boards | Link partner | Link Layer | Simulation |
 |------|--------|--------------|------------|------------|
 | Two boards (tests 1-6) | 2 | Acorn Mini, Host role, 2 DAC cables | PRBS stand-ins | `sim.py --lanes 2` (`TestPHYX2`) |

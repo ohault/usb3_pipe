@@ -23,15 +23,15 @@ Other USB3 solutions for FPGAs rely on an external PHY ([TI TUSB1310A](http://ww
 or an external USB controller/FIFO ([FTDI FT60X](https://ftdichip.com/products/ft600q-b/), Infineon
 [FX3](https://www.infineon.com/cms/en/product/universal-serial-bus/usb-peripheral-controllers-for-superspeed/ez-usb-fx3-usb-5-gbps-peripheral-controller/)).
 
-**Status** (USB device, SFP2USB adapter, Linux xHCI host; Gen 1x2: experimental, two boards, see
+**Status** (USB device, SFP2USB adapter, Linux xHCI host; Gen 1x2: experimental, board to board, see
 [doc/gen1x2-hardware-validation.md](doc/gen1x2-hardware-validation.md)):
 
-| | Gen 1x1 (5Gbps): Acorn CLE-215+ (Artix7 GTP) | Gen 2x1 (10Gbps): Alibaba XCKU3P (UltraScale+ GTY) | Gen 1x1 (5Gbps): Tang Mega 138K Pro (Gowin GW5AST GTR12) | Gen 1x2 (2x5Gbps, experimental): two Acorn Baseboard Minis + CLE-215+ (Artix7 GTP), SFP DAC cables |
+| | Gen 1x1 (5Gbps): Acorn CLE-215+ (Artix7 GTP) | Gen 2x1 (10Gbps): Alibaba XCKU3P (UltraScale+ GTY) | Gen 1x1 (5Gbps): Tang Mega 138K Pro (Gowin GW5AST GTR12) | Gen 1x2 (2x5Gbps, experimental): Acorn Baseboard Mini + CLE-215+ (Artix7 GTP) and Tang Mega 138K Pro (Gowin GTR12), board to board over two SFP DAC cables |
 |---|---|---|---|---|
-| Enumeration | SuperSpeed (5000M) | SuperSpeedPlus (10000M), SuperSpeedPlus BOS capability | SuperSpeed (5000M) | SuperSpeedPlus at Gen 1x2 with a scripted USB host in gateware on the other board (enumeration-like control transfers); not yet with a USB host |
-| Bulk IN/OUT | 446/449 MB/s (~90% of 5Gbps 8b/10b) | 426/466 MB/s (32-bit link), 744-785/~880 MB/s (64-bit link) | 372/433 MB/s (64-bit link at 62.5MHz) | Bulk loopback with the data checked by the scripted host (throughput not measured); PHY: 610 MB/s per direction (PRBS) |
-| Full duplex | 376 + 400 MB/s | 325 + 430 MB/s (32-bit link), 619 + 736 MB/s (64-bit link) | 262 + 383 MB/s | PHY: 610 + 610 MB/s (PRBS, both directions) |
-| Stability | 139 GB full duplex, data checked: 0 errors, no retry/Recovery | 156 GB full duplex (64-bit link), data checked: 0 errors, 0 LBAD, 0 Recovery | 20s runs, data checked: 0 errors, 0 LBAD, 0 Recovery | 400/400 scripted runs over 20 bitstream loads (Gen 1x2 and Gen 1x1); soak: 10000/10000 runs on one load (Gen 1x2 and Gen 1x1), 0 LBAD/retry |
+| Enumeration | SuperSpeed (5000M) | SuperSpeedPlus (10000M), SuperSpeedPlus BOS capability | SuperSpeed (5000M) | SuperSpeedPlus at Gen 1x2 with a scripted USB host in gateware on the other board (link initialization, enumeration-like control transfers), on both FPGA families and in both roles; not yet with a USB host |
+| Bulk IN/OUT | 446/449 MB/s (~90% of 5Gbps 8b/10b) | 426/466 MB/s (32-bit link), 744-785/~880 MB/s (64-bit link) | 372/433 MB/s (64-bit link at 62.5MHz) | Bulk loopback with the data checked by the scripted host (throughput not measured); PHY: ~600 MB/s per direction (PRBS, Acorn and Tang) |
+| Full duplex | 376 + 400 MB/s | 325 + 430 MB/s (32-bit link), 619 + 736 MB/s (64-bit link) | 262 + 383 MB/s | PHY: 606 + 592 MB/s (PRBS Acorn <-> Tang, both directions) |
+| Stability | 139 GB full duplex, data checked: 0 errors, no retry/Recovery | 156 GB full duplex (64-bit link), data checked: 0 errors, 0 LBAD, 0 Recovery | 20s runs, data checked: 0 errors, 0 LBAD, 0 Recovery | Scripted runs, data checked, 0 errors: Acorn <-> Acorn 400/400 over 20 bitstream loads (soak 1800/1800 over 60 loads), Acorn host <-> Tang device 400/400 over 20 loads, Tang host <-> Acorn device 200/200 over 10 loads; Gen 1x1 fallback and back to Gen 1x2; PRBS 0 errors |
 | Suspend/Resume | Linux autosuspend (U3) and resume: 72/72 clean resumes (~0.6s) | | | |
 
 Standard Linux drivers (usbfs, cdc_acm, uvcvideo, usb-storage). Demos: Bulk loopback/benchmark, LiteX
@@ -79,7 +79,7 @@ Gen 2x1 on UltraScale+ GTY and on Gowin GTR12 with 64/128-bit Link Layer words.*
 | [LambdaConcept ECPIX-5](https://shop.lambdaconcept.com/home/46-ecpix-5.html) | Lattice ECP5-5G DCU | `bench/lambdaconcept_ecpix5.py` | Gen 1 validated: IN 434MB/s, OUT 449MB/s, full duplex loopback 432MB/s per direction at 100MHz (on-board USB-C, open source toolchain) |
 | Gowin GW5AT-15 | Gowin GTR12 | SerDes in `usb3_pipe/gw5`, no target | Gen 1 validated: IN ~400MB/s (direct USB-C) |
 | [KC705](https://www.xilinx.com/products/boards-and-kits/ek-k7-kc705-g.html) | Kintex7 GTX | `bench/kc705.py` | Build-tested, hardware validation in progress |
-| Two [LiteX Acorn Baseboard Minis](https://github.com/enjoy-digital/litex-acorn-baseboard) + Acorn CLE-215+, two SFP DAC cables | Artix7 GTP (both SFP cages) | `bench/acorn.py --lanes 2` | Gen 1x2 (experimental) between the two boards: PHY and Device Core with a scripted host, not yet with a USB host |
+| Two [LiteX Acorn Baseboard Minis](https://github.com/enjoy-digital/litex-acorn-baseboard) + Acorn CLE-215+, or one with a Tang Mega 138K Pro, two SFP DAC cables | Artix7 GTP / Gowin GTR12 (two lanes) | `bench/acorn.py --lanes 2`, `bench/sipeed_tang_mega_138k_pro.py --lanes 2` | Gen 1x2 (experimental) board to board, both roles: PHY and Device Core with a scripted host, not yet with a USB host |
 
 The boards without a USB connector use a [SFP2USB](http://xillybus.com/sfp2usb-module) adapter in
 a SFP cage, or the [PCIsh-to-USB3.0](doc/breakout_board.pdf) breakout board
@@ -183,7 +183,7 @@ the examples, the debugging and the registers:
   [HTML](https://github.com/enjoy-digital/usb3_pipe/releases/download/manual-nightly/usb3_pipe_manual.html) (rebuilt nightly).
 - Sources and local build: [doc/manual](doc/manual/README.md).
 - Gen 2 and multi-lane roadmap: [doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md).
-- Gen 1x2 hardware validation (procedure and results between two boards):
+- Gen 1x2 hardware validation (procedure and results board to board):
   [doc/gen1x2-hardware-validation.md](doc/gen1x2-hardware-validation.md).
 
 [> Tests
