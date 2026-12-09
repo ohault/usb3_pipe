@@ -579,6 +579,9 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   taken from upstream (comments only differed), the #216 conflicts (usb3_lanes.py, sim.py, test_phy.py, manual 03/09/B)
   kept on the fork side as rehearsed (content already ported); fast suite 7 known, 52 phy sims, manual check 0 errors.
   Worktrees pr16/pr17 removed; remote branches gen1x2-warm-reset/descrambler-com-run-errors for the user to delete.
+  Fork README/roadmap/validation doc status updated (fb7a062). Upstream docs PR branch `readme-gen1x2-status`
+  (worktree ../usb3_pipe_pr18, from upstream e3a2aa0, caa2500 pushed): upstream README Gen 1x2 lines + roadmap Gen 1x2
+  status/"Gen 1x2 on hardware" (was: no Link Layer on two lanes); for the user to open (PR text given).
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in
