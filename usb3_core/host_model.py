@@ -259,6 +259,8 @@ class USB3HostModel(LiteXModule):
         step_d   = Signal.like(step)
         advanced = Signal()
         self.sync += step_d.eq(step)
+        cycles = Signal(32) # Simulation cycles (HOST_MARK timestamps, no load in hardware).
+        self.sync += cycles.eq(cycles + 1)
         self.comb += [
             port_cur.adr.eq(step),
             port_next.adr.eq(step + 1),
@@ -606,7 +608,7 @@ class USB3HostModel(LiteXModule):
                     )
                 ],
                 OP_MARK: [
-                    Display("HOST_MARK %d", fields["data"]),
+                    Display("HOST_MARK %d %d", fields["data"], cycles),
                     step.eq(step + 1)
                 ],
                 OP_IDLE: [
@@ -936,6 +938,7 @@ def enumeration_script(skp=True, latency=256, status_gap=64, bulk=True, pm=False
             s.tx_seq = (s.tx_seq + 1) % s.seq_mod
         for i in range(burst_stream):
             s.wait_hp()
+        s.mark("burst_stream_done") # (Throughput: HOST_MARK cycles.)
     if bulk and burst_duplex:
         payload = [(13*i + 9) & 0xff for i in range(burst_len)]
         seq     = len(bulk_payloads()) + 4*burst_out
@@ -977,6 +980,7 @@ def enumeration_script(skp=True, latency=256, status_gap=64, bulk=True, pm=False
             for i in range(8):
                 s.wait_hp()                                           # IN DPHs + OUT ACK TPs.
             in_seq += 4
+        s.mark("burst_duplex_done") # (Throughput: HOST_MARK cycles.)
         s.send_hp(tp, TP_SUB_ACK, ept=1, direction=1, nump=0, tp_seq=in_seq % 32, tt=blk)
         s.idle(4096)
     if bulk and recovery_mid:
@@ -1061,7 +1065,7 @@ def parse_sim_output(output, script):
     section = None
     for line in output.splitlines():
         p = line.split()
-        if len(p) == 2 and p[0] == "HOST_MARK":
+        if len(p) in (2, 3) and p[0] == "HOST_MARK":
             section = script.marks[int(p[1])]
         elif len(p) == 3 and p[0] == "HOST_RX" and section is not None:
             words.append((int(p[1], 16), int(p[2], 16)))

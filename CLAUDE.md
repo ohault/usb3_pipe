@@ -582,6 +582,14 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   Fork README/roadmap/validation doc status updated (fb7a062). Upstream docs PR branch `readme-gen1x2-status`
   (worktree ../usb3_pipe_pr18, from upstream e3a2aa0, caa2500 pushed): upstream README Gen 1x2 lines + roadmap Gen 1x2
   status/"Gen 1x2 on hardware" (was: no Link Layer on two lanes): upstream PR opened by the user (2026-12-09).
+- Gen 1x2 throughput (2026-12-09, simulation only): the sim.py/test host models move one 32-bit word per
+  cycle (sim.py --lanes 2 --lanes-core --host-burst-stream: 3.81 bytes/cycle = the Gen 1x1 3.79, host
+  bound; HOST_MARK now prints the model cycle, burst_stream_done/burst_duplex_done marks).
+  `test/test_core_throughput.py` (PairsHost: two words per cycle, SSP credits, TPs before Type 2 DPHs,
+  Header Sequence Numbers given at send time) vs Device Core 64-bit + USB3Bench: Bulk IN 7.12 B/cycle
+  (889MB/s at 125MHz), OUT 7.30 (913MB/s), duplex 814 + 846MB/s (framing ceiling ~970MB/s; IN loses
+  ~7 cycles per DP to single-word TX entries + 3 idle: possible Link TX packing optimization, not done).
+  Manual D_performance "Gen 1x2" section. Tang split (Link 62.5MHz): <= 500MB/s.
 - Next: the Device Core build
   with a USB 3 host through the SFP2USB adapter/the breakout, then a Gen 1x2 host
   ([doc/notes/gen2-x2-roadmap.md](doc/notes/gen2-x2-roadmap.md): throughput; any host packet placement done in

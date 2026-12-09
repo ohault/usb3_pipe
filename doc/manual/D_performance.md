@@ -78,6 +78,29 @@ ACK TP, which the host sends only after processing the previous packets.
 The same Gen 2 capable design also runs at Gen 1, at 441 MB/s in both directions, when its Gen 2
 capability is cleared.
 
+## Gen 1x2 (2 x 5 Gbps, simulation) {#perf-gen1x2}
+
+A Gen 1x2 link carries 1000 MB/s after 8b/10b coding, two lanes of 500 MB/s. `USB3PHYX2Link` gives
+the device core 64-bit word pairs, 8 bytes per cycle at 125 MHz. No Gen 1x2 USB host has been
+available, so the throughput is measured in simulation (`test/test_core_throughput.py`): a Python
+host moves two words per cycle, acknowledges every header packet at once and streams its Bulk OUT
+DPs within the device Type 2 credits, against the `bench` endpoints at 125 MHz. The host models of
+`sim.py` and `test/model/host.py` move one word per cycle and cannot load a Gen 1x2 link.
+
+| Device core, 64-bit link layer at 125 MHz | Bulk IN | Bulk OUT | Full duplex (IN + OUT) |
+|-------------------------------------------|-----------|-----------|---------------------------|
+| Simulation, 64 DPs of 1024 bytes, max burst 8 | 889 MB/s | 913 MB/s | 814 + 846 MB/s |
+
+Each 1024-byte DP takes 1056 bytes with its DPH and framing, so the link carries at most about
+970 MB/s of payload. Bulk OUT reaches 94 % of it, Bulk IN 92 %: the link layer transmits some
+words alone in a 64-bit pair (packet boundaries and link commands, about 7 cycles per DP) and
+leaves a few idle cycles. Max burst 16 gives the same Bulk IN rate, since this host requests
+again after every DP. The simulation has no SKP Ordered Sets, which cost about 1 % on hardware.
+The Gen 2x1 64-bit link layer, the same code, measured 881 MB/s Bulk OUT on hardware.
+
+On the Tang Mega 138K Pro the Gen 1x2 link layer runs at 62.5 MHz (split clocking), which halves
+these figures to at most 500 MB/s per direction.
+
 ## Stability {#perf-stability}
 
 | Board | Run | Result |

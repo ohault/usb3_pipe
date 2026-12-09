@@ -241,7 +241,9 @@ after Polling.PortConfig, timing at 250MHz (`Gen2TX` DC Balance pipelined). Rema
   DPP EPF is not recovered (packet lost: Link Layer retry), DPPs completions without Logical Idle
   or SKP Ordered Sets for long (back to back short DPPs) overflow its symbols buffer (`rx_overflow`),
   timing of its 8 symbols chains not checked with Vivado yet; no Sublink Speed Device Notifications (also not sent
-  in Gen 2x1); throughput not characterized (store and forward of the TX packets).
+  in Gen 2x1); throughput measured in simulation only (`test/test_core_throughput.py`, two words per
+  cycle host): Bulk IN 889MB/s, OUT 913MB/s, full duplex 814 + 846MB/s at 125MHz ([Performance](../manual/D_performance.md)),
+  the hardware scripted host moves one word per cycle (500MB/s) and no Gen 1x2 USB host yet.
 
 ### Hardware needed
 
@@ -403,7 +405,7 @@ negotiated lanes in `/sys/bus/usb/devices/*/rx_lanes` and `tx_lanes`.
    (`--lanes-core`, any host packet placement: `LanesPacketAligner`) validated between two boards
    ([M0](#gen-1x2-hardware-milestones), Acorn <-> Acorn and Acorn <-> Tang); remaining: a Gen 1x1
    USB host (SFP2USB adapter or the breakout), the dual SFP to USB-C breakout with a Gen 1x2 host
-   (M1), Gen 1x2 Link Layer throughput (PRBS only so far), the scripted host and the fork's Link
+   (M1), Gen 1x2 Link Layer throughput on hardware (simulation: ~890/910MB/s Bulk IN/OUT), the scripted host and the fork's Link
    Layer robustness fixes upstream (RX words kept until U0, COM at a lane head in U0).
 3. Gen 2x2 (20Gbps) on UltraScale+ GTY: combination of both, 7 buffers.
 4. Gen 2x1 on Gowin GW5AST (Tang Mega 138K Pro, `bench/sipeed_tang_mega_138k_pro.py`, build flow
