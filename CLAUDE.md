@@ -581,7 +581,10 @@ read that page first for LiteX itself (repository map, `--build --no-compile`, `
   Worktrees pr16/pr17 removed; remote branches gen1x2-warm-reset/descrambler-com-run-errors for the user to delete.
   Fork README/roadmap/validation doc status updated (fb7a062). Upstream docs PR branch `readme-gen1x2-status`
   (worktree ../usb3_pipe_pr18, from upstream e3a2aa0, caa2500 pushed): upstream README Gen 1x2 lines + roadmap Gen 1x2
-  status/"Gen 1x2 on hardware" (was: no Link Layer on two lanes): upstream PR opened by the user (2026-12-09).
+  status/"Gen 1x2 on hardware" (was: no Link Layer on two lanes): upstream PR [enjoy-digital/usb3_pipe#218](https://github.com/enjoy-digital/usb3_pipe/pull/218)
+  (opened by the user), merged by the maintainer (2026-12-10, 37b8a89), merged into the fork (eca9eb1: README/roadmap
+  conflicts: upstream README feature lines, fork status table + Device Core simulation throughput; roadmap fork status
+  + upstream "Gen 1x2 on hardware" section). Worktree pr18 removed; branch readme-gen1x2-status for the user to delete.
 - Gen 1x2 throughput (2026-12-09, simulation only): the sim.py/test host models move one 32-bit word per
   cycle (sim.py --lanes 2 --lanes-core --host-burst-stream: 3.81 bytes/cycle = the Gen 1x1 3.79, host
   bound; HOST_MARK now prints the model cycle, burst_stream_done/burst_duplex_done marks).
