@@ -15,7 +15,8 @@
 ![](doc/acorn_baseboard_sfp2usb_0.jpg)
 
 USB3-PIPE provides **USB 3.2 SuperSpeed (Gen 1x1, 5Gbps) and SuperSpeedPlus (Gen 2x1, 10Gbps, and
-Gen 1x2, 2x5Gbps, experimental) for FPGAs without any external USB chip**: the FPGA transceivers are directly connected to the USB3
+Gen 1x2, 2x5Gbps, experimental) for
+FPGAs without any external USB chip**: the FPGA transceivers are directly connected to the USB3
 connector, the PHY (USB3 PIPE + LTSSM) and a complete USB3 Device Core (Link/Protocol layers,
 endpoints, device classes) are implemented in the fabric, in Migen/LiteX.
 
@@ -29,7 +30,7 @@ or an external USB controller/FIFO ([FTDI FT60X](https://ftdichip.com/products/f
 | | Gen 1x1 (5Gbps): Acorn CLE-215+ (Artix7 GTP) | Gen 2x1 (10Gbps): Alibaba XCKU3P (UltraScale+ GTY) | Gen 1x1 (5Gbps): Tang Mega 138K Pro (Gowin GW5AST GTR12) | Gen 1x2 (2x5Gbps, experimental): Acorn Baseboard Mini + CLE-215+ (Artix7 GTP) and Tang Mega 138K Pro (Gowin GTR12), board to board over two SFP DAC cables |
 |---|---|---|---|---|
 | Enumeration | SuperSpeed (5000M) | SuperSpeedPlus (10000M), SuperSpeedPlus BOS capability | SuperSpeed (5000M) | SuperSpeedPlus at Gen 1x2 with a scripted USB host in gateware on the other board (link initialization, enumeration-like control transfers), on both FPGA families and in both roles; not yet with a USB host |
-| Bulk IN/OUT | 446/449 MB/s (~90% of 5Gbps 8b/10b) | 426/466 MB/s (32-bit link), 744-785/~880 MB/s (64-bit link) | 372/433 MB/s (64-bit link at 62.5MHz) | Bulk loopback with the data checked by the scripted host (throughput not measured); PHY: ~600 MB/s per direction (PRBS, Acorn and Tang) |
+| Bulk IN/OUT | 446/449 MB/s (~90% of 5Gbps 8b/10b) | 426/466 MB/s (32-bit link), 744-785/~880 MB/s (64-bit link) | 372/433 MB/s (64-bit link at 62.5MHz) | Bulk loopback with the data checked by the scripted host; Device Core 889/913 MB/s in simulation (64-bit link at 125MHz, hardware not measured yet); PHY: ~600 MB/s per direction (PRBS, Acorn and Tang) |
 | Full duplex | 376 + 400 MB/s | 325 + 430 MB/s (32-bit link), 619 + 736 MB/s (64-bit link) | 262 + 383 MB/s | PHY: 606 + 592 MB/s (PRBS Acorn <-> Tang, both directions) |
 | Stability | 139 GB full duplex, data checked: 0 errors, no retry/Recovery | 156 GB full duplex (64-bit link), data checked: 0 errors, 0 LBAD, 0 Recovery | 20s runs, data checked: 0 errors, 0 LBAD, 0 Recovery | Scripted runs, data checked, 0 errors: Acorn <-> Acorn 400/400 over 20 bitstream loads (soak 1800/1800 over 60 loads), Acorn host <-> Tang device 400/400 over 20 loads, Tang host <-> Acorn device 200/200 over 10 loads; Gen 1x1 fallback and back to Gen 1x2; PRBS 0 errors |
 | Suspend/Resume | Linux autosuspend (U3) and resume: 72/72 clean resumes (~0.6s) | | | |
@@ -44,7 +45,8 @@ disk (and DDR3 disk), composite camera + console.
 - Gen 1x1 (5Gbps): LFPS, training sequences, 8b/10b, scrambling, SKP, alignment, polarity.
 - Gen 2x1 (10Gbps) on UltraScale+ GTY: SuperSpeedPlus Polling, 128b/132b, Gen 2 packet framing.
 - Gen 1x2 (2x5Gbps, `lanes=2`, experimental): two lanes in lockstep, lanes deskew and swap
-  (Configuration Lane detection), single lane fallback, packets at any symbol position.
+  (Configuration Lane detection), single lane fallback; validated board to board (not yet with a
+  USB host), see the [roadmap](doc/notes/gen2-x2-roadmap.md#gen-1x2-on-hardware).
 - LTSSM: Polling, U0, Recovery, U1-U3, Hot/Warm Reset, Compliance, Loopback.
 - Transceivers: Artix7 GTP, Kintex7 GTX, UltraScale+ GTY, Gowin GTR12, Lattice ECP5-5G DCU.
 - 32, 64 or 128-bit Link Layer interface (`link_words`); the PIPE can run in its own clock

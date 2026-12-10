@@ -217,6 +217,30 @@ milestones](#gen-2x1-hardware-milestones)); the Gen 1x2 ones between two Acorn B
   x2/x1 -> Gen 1x1, SS partner fallback), `test/test_lanes.py` (striping lockstep, deskew after a
   gap in both skew directions, lanes swap), `test/test_prbs.py`, `test/test_debug.py`.
 
+### Gen 1x2 on hardware
+
+Two LiteX Acorn Baseboard Minis (Acorn CLE-215+, Artix7 GTP), SFP-0 (Lane 0) and SFP-1 (Lane 1) of
+each board linked by two SFP DAC cables, one board in each role (`bench/acorn.py --lanes 2 --role
+host|device`), the PRBS Link-Layer stand-ins on 64-bit words: Gen 1x2 to U0, ~605MB/s per direction
+without errors over 20 of 20 bitstream loads, retrains, crossed cables (lanes swap), one cable
+unplugged/replugged; single lane fallback (Gen 1x1): ~304MB/s per direction without errors, and back
+to Gen 1x2 through a Warm Reset. Also with a Tang Mega 138K Pro on one side
+(`bench/sipeed_tang_mega_138k_pro.py --lanes 2`, both GTR12 lanes of a quad): ~600MB/s per direction
+without errors.
+
+Device Core (`--lanes-core`, `loopback` example, `USB3PHYX2Link`) driven by a scripted USB host in
+gateware on the other board (link initialization, enumeration-like control transfers, Bulk loopback
+with the data checked; the scripted host is not in this repository): 240 of 240 runs over 12
+bitstream loads between two Acorn Minis, and in both roles between an Acorn Mini and a Tang Mega
+138K Pro (fork builds), without errors.
+
+Found on hardware and fixed: a single deskew mismatch at the end of an Ordered Sets stream, the
+Recovery on a deskew lost/lane idle/lane realigned in U0, the RX re-initialization of a lane with
+continuous decode errors (not in U0: it hid the Warm Reset LFPS, #216), the lanes swap in Compliance,
+corrupted COM markers in the deskew, shortened TS COM runs in the word aligner, an odd SKP run in U0,
+the LTSSM controls resynchronized as one group in the split clock designs, and a TS1/TS2 COM run ending
+with K28.4 in the descrambler (a lane 2 Symbols off in U0, #217).
+
 ### Approximated / not verified
 
 Confirmed on hardware since (Gen 2 host, [M1/M2](#gen-2x1-hardware-milestones)): the Gen 2 Block
